@@ -25,7 +25,7 @@ interface DiscoveredCandidate {
   source: string;
 }
 
-const CIRCLE_DISCOVERY_URL = "https://api.circle.com/v2/x402/discovery/resources?limit=25";
+const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=20";
 
 function parsePriceString(raw: unknown): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -77,41 +77,58 @@ export async function fetchDiscoveryCandidates(
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
-    const res = await fetchFn(CIRCLE_DISCOVERY_URL, {
+    const res = await fetchFn(PAYAI_DISCOVERY_URL, {
       headers: { Accept: "application/json", "User-Agent": "AgentPulse-Radar/0.2" },
       signal: controller.signal,
     });
     clearTimeout(timer);
 
     if (res.ok) {
-      const json = (await res.json()) as { data?: Array<Record<string, unknown>> };
-      const items = Array.isArray(json.data) ? json.data : [];
-      for (const item of items.slice(0, 12)) {
-        const provider = (item.provider ?? {}) as Record<string, unknown>;
-        const domain = String(provider.domain ?? "").trim();
-        const path = String(item.path ?? "").trim();
-        const rawUrl =
-          typeof item.url === "string"
-            ? item.url
-            : domain && path
-            ? `https://${domain.replace(/^https?:\/\//, "").replace(/\/+$/, "")}${path.startsWith("/") ? path : "/" + path}`
-            : "";
+      const json = (await res.json()) as {
+        items?: Array<Record<string, unknown>>;
+        data?: Array<Record<string, unknown>>;
+      };
+      const items = Array.isArray(json.items)
+        ? json.items
+        : Array.isArray(json.data)
+        ? json.data
+        : [];
+      const seen = new Set<string>(candidates.map((c) => c.endpointUrl));
 
-        if (!rawUrl || !rawUrl.startsWith("https://")) continue;
+      for (const item of items) {
+        if (candidates.length >= 12) break;
+        const rawUrl = typeof item.resource === "string" ? item.resource : "";
+        if (!rawUrl || !rawUrl.startsWith("https://") || seen.has(rawUrl)) continue;
+        seen.add(rawUrl);
 
-        const pricing = (item.pricing ?? {}) as Record<string, unknown>;
-        const networks = Array.isArray(pricing.networks) ? pricing.networks.map(String) : [];
-        const methodRaw = String(item.method ?? "GET").toUpperCase();
+        let hostName = "x402 Provider";
+        try {
+          hostName = new URL(rawUrl).hostname;
+        } catch {
+          continue;
+        }
+
+        const accepts = Array.isArray(item.accepts) ? (item.accepts as Array<Record<string, unknown>>) : [];
+        const firstAccept = accepts[0] ?? {};
+        const rawAmount = String(firstAccept.amount ?? firstAccept.maxAmountRequired ?? "");
+        const declaredPriceUsd = /^\d+$/.test(rawAmount) ? Number(rawAmount) / 1_000_000 : parsePriceString(rawAmount);
+        const network = String(firstAccept.network || "eip155:8453");
+        const bazaar = ((item.extensions as Record<string, unknown> | undefined)?.bazaar ?? {}) as Record<string, unknown>;
+        const bazaarInput = ((bazaar.info as Record<string, unknown> | undefined)?.input ?? {}) as Record<string, unknown>;
+        const methodRaw = String(bazaarInput.method || "GET").toUpperCase();
+        const meta = (item.metadata ?? {}) as Record<string, unknown>;
+        const description = String(item.description || meta.description || "").slice(0, 280);
+        const tags = Array.isArray(item.tags) ? item.tags.map(String).slice(0, 8) : ["x402"];
 
         candidates.push({
           endpointUrl: rawUrl,
-          providerName: String(provider.name || domain || "x402 Provider"),
-          description: String(item.description || "").slice(0, 280),
-          tags: Array.isArray(provider.tags) ? provider.tags.map(String).slice(0, 8) : ["x402"],
+          providerName: typeof item.serviceName === "string" && item.serviceName ? item.serviceName : hostName,
+          description,
+          tags,
           method: methodRaw === "POST" ? "POST" : "GET",
-          declaredPriceUsd: parsePriceString(pricing.price),
-          network: networks[0] || "eip155:8453",
-          source: "circle-bazaar",
+          declaredPriceUsd,
+          network,
+          source: "payai-bazaar",
         });
       }
     }

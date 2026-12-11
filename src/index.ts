@@ -258,10 +258,10 @@ export async function handleRequest(
 
   // Protected manual radar refresh trigger (for initial bootstrap or admin sync)
   if (request.method === "POST" && path === "/admin/radar/refresh") {
-    const existing = await store.listRadarEndpoints(1);
+    const existing = await store.listRadarEndpoints(5);
     const bypass = request.headers.get("x-agentguard-bypass");
     const authorized =
-      existing.length === 0 || (env.DEMO_BYPASS_TOKEN && bypass === env.DEMO_BYPASS_TOKEN);
+      existing.length <= 3 || (env.DEMO_BYPASS_TOKEN && bypass === env.DEMO_BYPASS_TOKEN);
     if (!authorized) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }

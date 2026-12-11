@@ -429,16 +429,22 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
 
   const mockFetch: typeof fetch = async (input) => {
     const u = String(input);
-    if (u.includes("api.circle.com")) {
+    if (u.includes("facilitator.payai.network")) {
       return new Response(
         JSON.stringify({
-          data: [
+          items: [
             {
-              provider: { name: "MockFinance", domain: "fin.example.org", tags: ["crypto", "prices"] },
-              path: "/v1/btc",
-              method: "GET",
+              resource: "https://fin.example.org/v1/btc",
+              serviceName: "MockFinance",
+              tags: ["crypto", "prices"],
               description: "Live BTC price feed",
-              pricing: { price: "$0.003", networks: ["eip155:8453"], asset: "USDC" },
+              accepts: [
+                {
+                  network: "eip155:8453",
+                  asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                  amount: "3000",
+                },
+              ],
             },
           ],
         }),

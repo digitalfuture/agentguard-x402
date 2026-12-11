@@ -3,7 +3,7 @@
   "name": "io.github.digitalfuture/agentguard-x402",
   "title": "AgentGuard — Pre-Flight Security, MCP Scanner & x402 Radar",
   "description": "Pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 radar (USDC on Base).",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "repository": {
     "url": "https://github.com/digitalfuture/agentguard-x402",
     "source": "github"
