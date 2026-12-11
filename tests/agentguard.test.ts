@@ -29,7 +29,17 @@ test("Public discovery endpoints (/, /.well-known/agent.json, /llms.txt, /health
   assert.equal(cardRes.status, 200);
   const card = (await cardRes.json()) as Record<string, unknown>;
   assert.equal(card.name, "AgentGuard");
-  assert.ok(Array.isArray(card.skills) && card.skills.length === 4);
+  assert.ok(Array.isArray(card.skills) && card.skills.length === 5);
+
+  const x402DiscRes = await handleRequest(
+    new Request("https://guard.example/.well-known/x402.json"),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(x402DiscRes.status, 200);
+  const x402Disc = (await x402DiscRes.json()) as { x402Version: number; endpoints: unknown[] };
+  assert.equal(x402Disc.x402Version, 2);
+  assert.equal(x402Disc.endpoints.length, 5);
 
   const llmsRes = await handleRequest(new Request("https://guard.example/llms.txt"), TEST_ENV, { store });
   assert.equal(llmsRes.status, 200);
@@ -378,7 +388,7 @@ test("Remote MCP JSON-RPC 2.0 server lists tools, runs free info, and gates paid
     { store }
   );
   const listData = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
-  assert.equal(listData.result.tools.length, 5);
+  assert.equal(listData.result.tools.length, 6);
 
   const freeToolRes = await handleRequest(
     new Request("https://guard.example/mcp", {
@@ -411,4 +421,76 @@ test("Remote MCP JSON-RPC 2.0 server lists tools, runs free info, and gates paid
     { store }
   );
   assert.equal(paidToolChallenge.status, 402);
+});
+
+test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe endpoints", async () => {
+  const store = new MemoryGuardStore();
+  const freeEnv: Env = { ...TEST_ENV, X402_ENABLED: "false" };
+
+  const mockFetch: typeof fetch = async (input) => {
+    const u = String(input);
+    if (u.includes("api.circle.com")) {
+      return new Response(
+        JSON.stringify({
+          data: [
+            {
+              provider: { name: "MockFinance", domain: "fin.example.org", tags: ["crypto", "prices"] },
+              path: "/v1/btc",
+              method: "GET",
+              description: "Live BTC price feed",
+              pricing: { price: "$0.003", networks: ["eip155:8453"], asset: "USDC" },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    // Mock external x402 endpoint returning valid Base USDC 402
+    return new Response(
+      JSON.stringify({
+        x402Version: 2,
+        accepts: [
+          {
+            scheme: "exact",
+            network: "eip155:8453",
+            asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            payTo: "0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb0",
+            amount: "3000",
+          },
+        ],
+      }),
+      { status: 402, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  // Trigger initial bootstrap crawl
+  const refreshRes = await handleRequest(
+    new Request("https://guard.example/admin/radar/refresh", { method: "POST" }),
+    freeEnv,
+    { store, fetchFn: mockFetch }
+  );
+  assert.equal(refreshRes.status, 200);
+  const refresh = (await refreshRes.json()) as { audited: number; healthy: number };
+  assert.equal(refresh.audited, 4);
+  assert.equal(refresh.healthy, 4);
+
+  // Check /radar HTML and /v1/radar/summary
+  const radarPage = await handleRequest(new Request("https://guard.example/radar"), freeEnv, { store });
+  assert.equal(radarPage.status, 200);
+  assert.match(await radarPage.text(), /MockFinance/);
+
+  // Query paid router for crypto prices under $0.01
+  const routeRes = await handleRequest(
+    new Request("https://guard.example/v1/radar/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "crypto btc", maxPriceUsd: 0.01 }),
+    }),
+    freeEnv,
+    { store }
+  );
+  const routed = (await routeRes.json()) as { matches: Array<{ providerName: string; priceUsd: number }> };
+  assert.equal(routed.matches.length, 1);
+  assert.equal(routed.matches[0].providerName, "MockFinance");
+  assert.equal(routed.matches[0].priceUsd, 0.003);
 });

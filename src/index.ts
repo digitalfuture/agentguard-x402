@@ -10,9 +10,20 @@ import { scanMcpManifest } from "./scanners/mcp-scanner.js";
 import { auditX402Endpoint } from "./scanners/x402-auditor.js";
 import { sanitizeWebContent } from "./scanners/url-sanitizer.js";
 import { validateAgentHandoff } from "./scanners/handoff-validator.js";
+import {
+  routeSafeX402Endpoints,
+  runRadarCrawl,
+  type RadarRouteQuery,
+} from "./radar/agentpulse.js";
 import { enforceX402Payment, type X402RouteSpec } from "./x402/middleware.js";
 import { handleMcpRequest } from "./mcp/handler.js";
-import { buildAgentCard, buildLlmsTxt, renderLandingHtml } from "./web/landing.js";
+import {
+  buildAgentCard,
+  buildLlmsTxt,
+  buildX402DiscoveryJson,
+  renderLandingHtml,
+  renderRadarHtml,
+} from "./web/landing.js";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -133,6 +144,26 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
       findings: [],
     },
   },
+  "/v1/radar/route": {
+    path: "/v1/radar/route",
+    method: "POST",
+    priceMicroUsdc: 2000,
+    description:
+      "AgentPulse router: find live, audited, lowest-cost x402 endpoints matching your task query and max USD budget.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        maxPriceUsd: { type: "number" },
+        onlySafe: { type: "boolean" },
+        limit: { type: "number" },
+      },
+    },
+    outputExample: {
+      matches: [],
+      totalIndexed: 10,
+    },
+  },
 };
 
 export interface HandlerDeps {
@@ -164,8 +195,41 @@ export async function handleRequest(
     );
   }
 
+  if (request.method === "GET" && path === "/radar") {
+    const endpoints = await store.listRadarEndpoints(50);
+    return withCors(
+      new Response(renderRadarHtml(url.origin, endpoints), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      })
+    );
+  }
+
+  if (request.method === "GET" && path === "/v1/radar/summary") {
+    const endpoints = await store.listRadarEndpoints(50);
+    await store.recordMetric("/v1/radar/summary", "free");
+    return jsonResponse({
+      totalIndexed: endpoints.length,
+      safeCount: endpoints.filter((e) => e.verdict === "safe").length,
+      endpoints: endpoints.map((e) => ({
+        providerName: e.providerName,
+        endpointUrl: e.endpointUrl,
+        priceUsd: e.priceUsd,
+        verdict: e.verdict,
+        riskScore: e.riskScore,
+        latencyMs: e.latencyMs,
+        isX402: e.isX402,
+        lastAuditedAt: e.lastAuditedAt,
+      })),
+    });
+  }
+
   if (request.method === "GET" && path === "/.well-known/agent.json") {
     return jsonResponse(buildAgentCard(url.origin, env));
+  }
+
+  if (request.method === "GET" && path === "/.well-known/x402.json") {
+    return jsonResponse(buildX402DiscoveryJson(url.origin, env));
   }
 
   if (request.method === "GET" && path === "/llms.txt") {
@@ -179,15 +243,30 @@ export async function handleRequest(
 
   if (request.method === "GET" && path === "/health") {
     const metrics = await store.getMetricsSummary();
+    const radar = await store.listRadarEndpoints(50);
     return jsonResponse({
       status: "ok",
       name: env.APP_NAME || "AgentGuard",
-      version: env.APP_VERSION || "0.1.0",
+      version: env.APP_VERSION || "0.2.0",
       x402Enabled: env.X402_ENABLED !== "false",
       network: env.X402_NETWORK || "eip155:8453",
       storage: env.DB ? "d1" : "memory",
+      radarIndexed: radar.length,
       metrics,
     });
+  }
+
+  // Protected manual radar refresh trigger (for initial bootstrap or admin sync)
+  if (request.method === "POST" && path === "/admin/radar/refresh") {
+    const existing = await store.listRadarEndpoints(1);
+    const bypass = request.headers.get("x-agentguard-bypass");
+    const authorized =
+      existing.length === 0 || (env.DEMO_BYPASS_TOKEN && bypass === env.DEMO_BYPASS_TOKEN);
+    if (!authorized) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const summary = await runRadarCrawl(store, url.origin, fetchFn, 10);
+    return jsonResponse({ status: "ok", ...summary });
   }
 
   // Free capped demo endpoint (max 3 tools)
@@ -257,6 +336,8 @@ export async function handleRequest(
           return jsonResponse({ error: "Field 'payload' is required (not charged)" }, 400);
         }
         result = validateAgentHandoff(rawBody as unknown as HandoffValidateInput);
+      } else if (path === "/v1/radar/route") {
+        result = await routeSafeX402Endpoints(rawBody as unknown as RadarRouteQuery, store);
       }
     } catch (err) {
       await store.recordMetric(path, "error");
@@ -286,5 +367,9 @@ export async function handleRequest(
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env);
+  },
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    const store = getStore(env.DB);
+    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 10);
   },
 };

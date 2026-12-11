@@ -1,16 +1,18 @@
 import type { Env } from "../types.js";
+import type { RadarEndpointRecord } from "../storage/d1.js";
 
 export function buildAgentCard(origin: string, env: Env): Record<string, unknown> {
   return {
     name: env.APP_NAME || "AgentGuard",
     description:
-      "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, and A2A handoff validator. Pay-per-call via x402 (USDC on Base).",
+      "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 safety radar. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.1.0",
+    version: env.APP_VERSION || "0.2.0",
     protocols: {
       mcp: `${origin}/mcp`,
       x402: {
         version: 2,
+        discovery: `${origin}/.well-known/x402.json`,
         network: env.X402_NETWORK || "eip155:8453",
         asset: env.X402_ASSET || "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       },
@@ -45,49 +47,188 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
         endpoint: `${origin}/v1/validate/handoff`,
         priceUsd: 0.005,
       },
+      {
+        id: "radar-route",
+        name: "AgentPulse Safe x402 Endpoint Router",
+        endpoint: `${origin}/v1/radar/route`,
+        priceUsd: 0.002,
+      },
+    ],
+  };
+}
+
+export function buildX402DiscoveryJson(origin: string, env: Env): Record<string, unknown> {
+  const network = env.X402_NETWORK || "eip155:8453";
+  const asset = env.X402_ASSET || "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const payTo = env.PAY_TO_ADDRESS || "0x0000000000000000000000000000000000000000";
+
+  return {
+    x402Version: 2,
+    provider: {
+      name: env.APP_NAME || "AgentGuard",
+      website: origin,
+      repository: "https://github.com/digitalfuture/agentguard-x402",
+      mcp: `${origin}/mcp`,
+      agentCard: `${origin}/.well-known/agent.json`,
+      tags: ["security", "mcp", "x402", "audit", "sanitizer", "a2a", "radar"],
+    },
+    facilitator: env.X402_FACILITATOR_URL || "https://facilitator.payai.network",
+    payTo,
+    network,
+    asset,
+    endpoints: [
+      {
+        url: `${origin}/v1/scan/mcp`,
+        method: "POST",
+        priceUsd: "0.005",
+        amount: "5000",
+        description: "Scan MCP tool manifests for tool-poisoning, prompt injections, secret exfiltration, Unicode tags, and rug-pull hash changes.",
+      },
+      {
+        url: `${origin}/v1/scan/x402`,
+        method: "POST",
+        priceUsd: "0.005",
+        amount: "5000",
+        description: "Pre-flight safety, price-drain cap, USDC allowlist, TLS, and uptime reputation audit for external x402 endpoints.",
+      },
+      {
+        url: `${origin}/v1/sanitize/url`,
+        method: "POST",
+        priceUsd: "0.010",
+        amount: "10000",
+        description: "Fetch a webpage or raw HTML, strip hidden prompt injections and invisible Unicode, return clean Markdown + threat report.",
+      },
+      {
+        url: `${origin}/v1/validate/handoff`,
+        method: "POST",
+        priceUsd: "0.005",
+        amount: "5000",
+        description: "Deterministic QA validator for multi-agent JSON handoffs: JSON Schema validation, placeholder/stub detection, duplicate checks.",
+      },
+      {
+        url: `${origin}/v1/radar/route`,
+        method: "POST",
+        priceUsd: "0.002",
+        amount: "2000",
+        description: "Find live, audited, lowest-cost x402 endpoints matching a capability query and max USD price cap.",
+      },
     ],
   };
 }
 
 export function buildLlmsTxt(origin: string, env: Env): string {
   const network = env.X402_NETWORK || "eip155:8453";
-  return `# AgentGuard — Pre-Flight Security & Trust API for AI Agents
+  return `# AgentGuard — Pre-Flight Security, Trust & x402 Radar API for AI Agents
 
-> Deterministic security scanner, MCP tool-poisoning & rug-pull detector, x402 payment auditor, and webpage prompt-injection sanitizer. Zero API keys required — pay per call via x402 (USDC on Base, network ${network}).
+> Deterministic security scanner, MCP tool-poisoning & rug-pull detector, x402 payment auditor, webpage prompt-injection sanitizer, and live AgentPulse x402 radar. Zero API keys required — pay per call via x402 (USDC on Base, network ${network}).
 
 ## Machine Discovery
+- x402 Discovery Manifest: ${origin}/.well-known/x402.json
 - A2A Agent Card: ${origin}/.well-known/agent.json
 - Remote MCP Server (Streamable HTTP JSON-RPC 2.0): ${origin}/mcp
-- Health & Status: ${origin}/health
+- Live AgentPulse Radar (Web): ${origin}/radar
+- Live AgentPulse Summary (Free JSON): ${origin}/v1/radar/summary
+- Health & Metrics: ${origin}/health
 
 ## Paid Endpoints (x402 v2 — USDC on Base)
 - POST ${origin}/v1/scan/mcp ($0.005 USDC): Scan MCP tool definitions for tool-poisoning, prompt injections, secret exfiltration, invisible Unicode, and rug-pull hash changes.
 - POST ${origin}/v1/scan/x402 ($0.005 USDC): Pre-flight audit of an external x402 endpoint (price cap check, verified USDC allowlist, TLS/SSRF check, uptime reputation).
 - POST ${origin}/v1/sanitize/url ($0.010 USDC): Fetch and sanitize a webpage (or raw HTML) into clean Markdown with hidden prompt-injections stripped.
 - POST ${origin}/v1/validate/handoff ($0.005 USDC): Validate agent-to-agent JSON payloads against JSON Schema and detect LLM stubs/placeholders/duplicates.
+- POST ${origin}/v1/radar/route ($0.002 USDC): Route to live, audited, safe x402 endpoints matching your task query and budget cap.
 
 ## Free Demo Endpoint
 - POST ${origin}/demo/scan-mcp (Free, max 3 tools per request): Try MCP manifest scanning without payment.
 `;
 }
 
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]): string {
+  const rows = endpoints
+    .map((ep) => {
+      const badgeColor =
+        ep.verdict === "safe"
+          ? "#22c55e"
+          : ep.verdict === "caution"
+          ? "#f59e0b"
+          : "#ef4444";
+      const priceText = ep.priceUsd !== null ? `$${ep.priceUsd.toFixed(4)}` : "—";
+      return `<tr>
+        <td><strong>${escapeHtml(ep.providerName)}</strong><br/><code style="font-size:12px;color:#94a3b8">${escapeHtml(ep.endpointUrl)}</code></td>
+        <td>${escapeHtml(ep.description || "—")}</td>
+        <td>${priceText}</td>
+        <td>${ep.httpStatus ?? "ERR"} (${ep.latencyMs}ms)</td>
+        <td><span style="color:${badgeColor};font-weight:700">${escapeHtml(ep.verdict)} (${ep.riskScore})</span></td>
+      </tr>`;
+    })
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentPulse — Live x402 Endpoint Safety &amp; Price Radar | AgentGuard</title>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0b0f17; color: #e6edf7; line-height: 1.5; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 36px 20px 72px; }
+    a { color: #38bdf8; text-decoration: none; }
+    h1 { margin: 8px 0 6px; }
+    .sub { color: #94a3b8; margin-bottom: 24px; }
+    table { width: 100%; border-collapse: collapse; background: #121826; border: 1px solid #232d42; border-radius: 10px; overflow: hidden; font-size: 14px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    th { background: #0f1522; color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a href="/">← Back to AgentGuard</a>
+    <h1>AgentPulse — Live x402 Endpoint Radar</h1>
+    <p class="sub">Continuously audited public x402 endpoints checked for HTTP 402 validity, Base USDC pricing, latency, and payment safety. Programmatic routing API: <code>POST ${origin}/v1/radar/route</code> ($0.002 USDC) or free summary at <a href="/v1/radar/summary">/v1/radar/summary</a>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Provider &amp; Endpoint</th>
+          <th>Description</th>
+          <th>Price (USD)</th>
+          <th>Status / Latency</th>
+          <th>Safety Score</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows || '<tr><td colspan="5" style="color:#94a3b8">No endpoints indexed yet. Radar refreshes automatically every 6 hours.</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.1.0";
+  const version = env.APP_VERSION || "0.2.0";
   const network = env.X402_NETWORK || "eip155:8453";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgentGuard — Pre-Flight Security &amp; Trust API for AI Agents (x402 + MCP)</title>
+  <title>AgentGuard — Pre-Flight Security, Trust &amp; x402 Radar API for AI Agents</title>
   <style>
-    :root { --bg: #0b0f17; --card: #121826; --border: #232d42; --text: #e6edf7; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --bad: #ef4444; }
+    :root { --bg: #0b0f17; --card: #121826; --border: #232d42; --text: #e6edf7; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
     .wrap { max-width: 960px; margin: 0 auto; padding: 40px 20px 80px; }
     .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(56,189,248,0.12); color: var(--accent); border: 1px solid rgba(56,189,248,0.3); }
     h1 { font-size: 2.2rem; margin: 14px 0 8px; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); font-size: 1.05rem; max-width: 720px; }
+    .sub { color: var(--muted); font-size: 1.05rem; max-width: 740px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 28px 0; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
     .card h3 { margin: 0 0 6px; font-size: 1rem; }
@@ -98,7 +239,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
     textarea { width: 100%; min-height: 150px; background: #070a10; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
     button { margin-top: 10px; background: var(--accent); color: #05111d; border: 0; border-radius: 8px; padding: 10px 18px; font-weight: 700; cursor: pointer; }
     button:hover { filter: brightness(1.08); }
-    .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
     .links a { color: var(--accent); text-decoration: none; font-size: 0.9rem; border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; background: var(--card); }
     #out { margin-top: 14px; display: none; }
   </style>
@@ -106,14 +247,16 @@ export function renderLandingHtml(origin: string, env: Env): string {
 <body>
   <div class="wrap">
     <span class="badge">x402 v2 · USDC on Base (${network}) · MCP Ready · v${version}</span>
-    <h1>AgentGuard</h1>
-    <p class="sub">Deterministic pre-flight security, MCP tool-poisoning &amp; rug-pull detector, x402 payment safety auditor, and webpage prompt-injection sanitizer for autonomous AI agents. Zero API keys — pay per call via HTTP 402.</p>
+    <h1>AgentGuard + AgentPulse</h1>
+    <p class="sub">Deterministic pre-flight security, MCP tool-poisoning &amp; rug-pull detector, x402 payment safety auditor, webpage prompt-injection sanitizer, and live x402 endpoint safety radar for autonomous AI agents. Zero API keys — pay per call via HTTP 402.</p>
 
     <div class="links">
+      <a href="/radar">Live AgentPulse Radar</a>
+      <a href="/.well-known/x402.json">x402.json</a>
       <a href="/.well-known/agent.json">A2A agent.json</a>
       <a href="/llms.txt">llms.txt</a>
       <a href="/health">Health &amp; Metrics</a>
-      <a href="#demo">Live Free Scanner Demo</a>
+      <a href="https://github.com/digitalfuture/agentguard-x402">GitHub</a>
     </div>
 
     <div class="grid">
@@ -136,6 +279,11 @@ export function renderLandingHtml(origin: string, env: Env): string {
         <h3>POST /v1/validate/handoff</h3>
         <div class="price">$0.005 USDC / call</div>
         <p>Deterministic QA judge for multi-agent JSON handoffs: JSON Schema validation, placeholder/stub detection, duplicate checks.</p>
+      </div>
+      <div class="card">
+        <h3>POST /v1/radar/route</h3>
+        <div class="price">$0.002 USDC / call</div>
+        <p>AgentPulse router: finds live, audited, lowest-cost x402 endpoints matching a capability query and USD price cap.</p>
       </div>
     </div>
 

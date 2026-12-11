@@ -25,11 +25,30 @@ export interface EndpointReputationRecord {
   lastCheckedAt: string;
 }
 
+export interface RadarEndpointRecord {
+  endpointUrl: string;
+  providerName: string;
+  description: string;
+  tags: string[];
+  method: string;
+  network: string;
+  priceUsd: number | null;
+  verdict: string;
+  riskScore: number;
+  httpStatus: number | null;
+  latencyMs: number;
+  isX402: boolean;
+  source: string;
+  lastAuditedAt: string;
+}
+
 export interface GuardStore {
   getManifestSnapshot(serverId: string): Promise<ManifestSnapshot | null>;
   saveManifestSnapshot(snapshot: ManifestSnapshot): Promise<void>;
   getEndpointReputation(endpointKey: string): Promise<EndpointReputationRecord | null>;
   saveEndpointReputation(record: EndpointReputationRecord): Promise<void>;
+  saveRadarEndpoint(record: RadarEndpointRecord): Promise<void>;
+  listRadarEndpoints(limit?: number): Promise<RadarEndpointRecord[]>;
   recordMetric(
     route: string,
     kind: "paid" | "free" | "challenge_402" | "error",
@@ -41,6 +60,7 @@ export interface GuardStore {
 export class MemoryGuardStore implements GuardStore {
   private manifests = new Map<string, ManifestSnapshot>();
   private endpoints = new Map<string, EndpointReputationRecord>();
+  private radar = new Map<string, RadarEndpointRecord>();
   private metrics = new Map<
     string,
     {
@@ -68,6 +88,16 @@ export class MemoryGuardStore implements GuardStore {
 
   async saveEndpointReputation(record: EndpointReputationRecord): Promise<void> {
     this.endpoints.set(record.endpointKey, record);
+  }
+
+  async saveRadarEndpoint(record: RadarEndpointRecord): Promise<void> {
+    this.radar.set(record.endpointUrl, record);
+  }
+
+  async listRadarEndpoints(limit = 50): Promise<RadarEndpointRecord[]> {
+    return Array.from(this.radar.values())
+      .sort((a, b) => a.riskScore - b.riskScore || a.latencyMs - b.latencyMs)
+      .slice(0, limit);
   }
 
   async recordMetric(
@@ -200,6 +230,70 @@ export class D1GuardStore implements GuardStore {
         r.lastCheckedAt
       )
       .run();
+  }
+
+  async saveRadarEndpoint(r: RadarEndpointRecord): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO radar_endpoints (endpoint_url, provider_name, description, tags_json, method, network, price_usd, verdict, risk_score, http_status, latency_ms, is_x402, source, last_audited_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(endpoint_url) DO UPDATE SET
+           provider_name = excluded.provider_name,
+           description = excluded.description,
+           tags_json = excluded.tags_json,
+           method = excluded.method,
+           network = excluded.network,
+           price_usd = excluded.price_usd,
+           verdict = excluded.verdict,
+           risk_score = excluded.risk_score,
+           http_status = excluded.http_status,
+           latency_ms = excluded.latency_ms,
+           is_x402 = excluded.is_x402,
+           source = excluded.source,
+           last_audited_at = excluded.last_audited_at`
+      )
+      .bind(
+        r.endpointUrl,
+        r.providerName,
+        r.description,
+        JSON.stringify(r.tags),
+        r.method,
+        r.network,
+        r.priceUsd,
+        r.verdict,
+        r.riskScore,
+        r.httpStatus,
+        r.latencyMs,
+        r.isX402 ? 1 : 0,
+        r.source,
+        r.lastAuditedAt
+      )
+      .run();
+  }
+
+  async listRadarEndpoints(limit = 50): Promise<RadarEndpointRecord[]> {
+    const res = await this.db
+      .prepare(
+        "SELECT endpoint_url, provider_name, description, tags_json, method, network, price_usd, verdict, risk_score, http_status, latency_ms, is_x402, source, last_audited_at FROM radar_endpoints ORDER BY is_x402 DESC, risk_score ASC, latency_ms ASC LIMIT ?"
+      )
+      .bind(limit)
+      .all<Record<string, unknown>>();
+    return res.results.map((row) => ({
+      endpointUrl: String(row.endpoint_url),
+      providerName: String(row.provider_name),
+      description: String(row.description || ""),
+      tags: JSON.parse(String(row.tags_json || "[]")),
+      method: String(row.method || "GET"),
+      network: String(row.network || "eip155:8453"),
+      priceUsd: row.price_usd === null ? null : Number(row.price_usd),
+      verdict: String(row.verdict || "caution"),
+      riskScore: Number(row.risk_score ?? 0),
+      httpStatus: row.http_status === null ? null : Number(row.http_status),
+      latencyMs: Number(row.latency_ms ?? 0),
+      isX402: Number(row.is_x402) === 1,
+      source: String(row.source || "circle"),
+      lastAuditedAt: String(row.last_audited_at || ""),
+    }));
   }
 
   async recordMetric(

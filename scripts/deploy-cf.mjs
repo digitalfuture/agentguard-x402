@@ -70,25 +70,34 @@ async function ensureD1Database() {
 }
 
 async function applyMigrations(dbId) {
-  const sqlPath = path.join(rootDir, "migrations", "0001_init.sql");
-  const sql = fs
-    .readFileSync(sqlPath, "utf8")
-    .split(/\r?\n/)
-    .filter((line) => !line.trim().startsWith("--"))
-    .join("\n");
-  const statements = sql
-    .split(/;\s*(?:\r?\n|$)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const migDir = path.join(rootDir, "migrations");
+  const files = fs
+    .readdirSync(migDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+  let totalStatements = 0;
 
-  for (const stmt of statements) {
-    await cfJson(`/d1/database/${dbId}/query`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sql: stmt }),
-    });
+  for (const file of files) {
+    const sql = fs
+      .readFileSync(path.join(migDir, file), "utf8")
+      .split(/\r?\n/)
+      .filter((line) => !line.trim().startsWith("--"))
+      .join("\n");
+    const statements = sql
+      .split(/;\s*(?:\r?\n|$)/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const stmt of statements) {
+      await cfJson(`/d1/database/${dbId}/query`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sql: stmt }),
+      });
+      totalStatements += 1;
+    }
   }
-  console.log(`Applied ${statements.length} D1 schema statements.`);
+  console.log(`Applied ${totalStatements} D1 schema statements across ${files.length} migrations.`);
 }
 
 async function ensureWorkersSubdomain() {
@@ -118,7 +127,7 @@ async function uploadWorker(dbId) {
   const bindings = [
     { type: "d1", name: "DB", id: dbId },
     { type: "plain_text", name: "APP_NAME", text: "AgentGuard" },
-    { type: "plain_text", name: "APP_VERSION", text: "0.1.0" },
+    { type: "plain_text", name: "APP_VERSION", text: "0.2.0" },
     { type: "plain_text", name: "X402_NETWORK", text: fileEnv.X402_NETWORK || "eip155:8453" },
     {
       type: "plain_text",
@@ -171,6 +180,14 @@ async function uploadWorker(dbId) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled: true }),
   });
+
+  // Register Cloudflare Cron Trigger (every 6 hours) for AgentPulse Radar
+  await cfJson(`/workers/scripts/${scriptName}/schedules`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify([{ cron: "0 */6 * * *" }]),
+  });
+  console.log("Configured Cron Trigger: 0 */6 * * * (AgentPulse Radar)");
 }
 
 async function main() {
@@ -189,6 +206,17 @@ async function main() {
 
   const cardRes = await fetch(`${publicUrl}/.well-known/agent.json`);
   console.log(`LIVE_AGENT_CARD_STATUS=${cardRes.status}`);
+
+  const x402DiscRes = await fetch(`${publicUrl}/.well-known/x402.json`);
+  console.log(`LIVE_X402_JSON_STATUS=${x402DiscRes.status}`);
+
+  // Bootstrap AgentPulse Radar if empty
+  const radarRefreshRes = await fetch(`${publicUrl}/admin/radar/refresh`, { method: "POST" });
+  console.log(`LIVE_RADAR_BOOTSTRAP_STATUS=${radarRefreshRes.status} BODY=${await radarRefreshRes.text()}`);
+
+  const radarSummaryRes = await fetch(`${publicUrl}/v1/radar/summary`);
+  const radarSummary = await radarSummaryRes.json();
+  console.log(`LIVE_RADAR_INDEXED=${radarSummary.totalIndexed} SAFE=${radarSummary.safeCount}`);
 
   const demoRes = await fetch(`${publicUrl}/demo/scan-mcp`, {
     method: "POST",

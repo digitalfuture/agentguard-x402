@@ -1,6 +1,6 @@
 {
   "name": "agentguard-x402",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Pre-flight security, MCP tool-poisoning scanner, rug-pull pin tracker, URL sanitizer, and A2A handoff validator powered by x402 (USDC on Base) and MCP on Cloudflare Workers.",
   "type": "module",

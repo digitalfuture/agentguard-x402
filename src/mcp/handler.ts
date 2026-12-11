@@ -4,6 +4,7 @@ import { scanMcpManifest } from "../scanners/mcp-scanner.js";
 import { auditX402Endpoint } from "../scanners/x402-auditor.js";
 import { sanitizeWebContent } from "../scanners/url-sanitizer.js";
 import { validateAgentHandoff } from "../scanners/handoff-validator.js";
+import { routeSafeX402Endpoints, type RadarRouteQuery } from "../radar/agentpulse.js";
 import { enforceX402Payment, type X402RouteSpec } from "../x402/middleware.js";
 
 interface JsonRpcRequest {
@@ -91,6 +92,20 @@ const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "find_safe_x402_endpoint",
+    description:
+      "Paid ($0.002 USDC via x402). Queries AgentPulse live radar to find verified, safe, lowest-cost x402 endpoints matching a task query and max USD price cap.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keywords describing needed capability (e.g. market data, security, scraping)" },
+        maxPriceUsd: { type: "number", description: "Maximum acceptable price per call in USD (default 1.0)" },
+        onlySafe: { type: "boolean", description: "Filter to audited safe x402 endpoints only (default true)" },
+        limit: { type: "number", description: "Max results (default 5)" },
+      },
+    },
+  },
 ];
 
 const TOOL_PRICES_MICRO_USDC: Record<string, number> = {
@@ -98,6 +113,7 @@ const TOOL_PRICES_MICRO_USDC: Record<string, number> = {
   audit_x402_endpoint: 5000, // $0.005
   sanitize_url: 10000, // $0.010
   validate_handoff: 5000, // $0.005
+  find_safe_x402_endpoint: 2000, // $0.002
 };
 
 function rpcOk(id: string | number | null | undefined, result: unknown, extraHeaders?: Record<string, string>): Response {
@@ -178,6 +194,7 @@ export async function handleMcpRequest(
                   audit_x402_endpoint: "$0.005",
                   sanitize_url: "$0.010",
                   validate_handoff: "$0.005",
+                  find_safe_x402_endpoint: "$0.002",
                 },
               },
               null,
@@ -218,6 +235,8 @@ export async function handleMcpRequest(
         result = await sanitizeWebContent(args as unknown as UrlSanitizeInput, fetchFn);
       } else if (toolName === "validate_handoff") {
         result = validateAgentHandoff(args as unknown as HandoffValidateInput);
+      } else if (toolName === "find_safe_x402_endpoint") {
+        result = await routeSafeX402Endpoints(args as unknown as RadarRouteQuery, store);
       }
     } catch (err) {
       await store.recordMetric(`/mcp:${toolName}`, "error");
