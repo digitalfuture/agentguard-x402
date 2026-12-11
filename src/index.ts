@@ -1,0 +1,290 @@
+import type {
+  Env,
+  HandoffValidateInput,
+  McpScanInput,
+  UrlSanitizeInput,
+  X402AuditInput,
+} from "./types.js";
+import { getStore, type GuardStore } from "./storage/d1.js";
+import { scanMcpManifest } from "./scanners/mcp-scanner.js";
+import { auditX402Endpoint } from "./scanners/x402-auditor.js";
+import { sanitizeWebContent } from "./scanners/url-sanitizer.js";
+import { validateAgentHandoff } from "./scanners/handoff-validator.js";
+import { enforceX402Payment, type X402RouteSpec } from "./x402/middleware.js";
+import { handleMcpRequest } from "./mcp/handler.js";
+import { buildAgentCard, buildLlmsTxt, renderLandingHtml } from "./web/landing.js";
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, PAYMENT-SIGNATURE, X-PAYMENT, X-AgentGuard-Bypass",
+  "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE",
+};
+
+function withCors(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) {
+    headers.set(k, v);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return withCors(
+    new Response(JSON.stringify(data, null, 2), {
+      status,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        ...extraHeaders,
+      },
+    })
+  );
+}
+
+const ROUTE_SPECS: Record<string, X402RouteSpec> = {
+  "/v1/scan/mcp": {
+    path: "/v1/scan/mcp",
+    method: "POST",
+    priceMicroUsdc: 5000,
+    description:
+      "Scan MCP tool definitions for tool-poisoning, prompt injections, secret exfiltration, invisible Unicode, and rug-pull hash changes.",
+    inputSchema: {
+      type: "object",
+      required: ["tools"],
+      properties: {
+        serverId: { type: "string" },
+        expectedHash: { type: "string" },
+        tools: { type: "array" },
+      },
+    },
+    outputExample: {
+      verdict: "safe",
+      riskScore: 0,
+      manifestHash: "e3b0c44298fc1c149afbf4c8996fb924",
+      rugPullDetected: false,
+      findings: [],
+    },
+  },
+  "/v1/scan/x402": {
+    path: "/v1/scan/x402",
+    method: "POST",
+    priceMicroUsdc: 5000,
+    description:
+      "Pre-flight security, price-drain cap, USDC allowlist, TLS, and uptime reputation audit for external x402 endpoints.",
+    inputSchema: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        url: { type: "string" },
+        method: { type: "string", enum: ["GET", "POST"] },
+        maxAcceptableUsd: { type: "number" },
+      },
+    },
+    outputExample: {
+      verdict: "safe",
+      riskScore: 0,
+      isX402: true,
+      x402Version: 2,
+      paymentOptions: [],
+    },
+  },
+  "/v1/sanitize/url": {
+    path: "/v1/sanitize/url",
+    method: "POST",
+    priceMicroUsdc: 10000,
+    description:
+      "Fetch a webpage or clean raw HTML, strip hidden prompt injections and invisible Unicode, return clean Markdown + threat report.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string" },
+        html: { type: "string" },
+        maxChars: { type: "number" },
+      },
+    },
+    outputExample: {
+      verdict: "safe",
+      injectionRiskScore: 0,
+      cleanMarkdown: "# Example",
+      threatsRemoved: [],
+    },
+  },
+  "/v1/validate/handoff": {
+    path: "/v1/validate/handoff",
+    method: "POST",
+    priceMicroUsdc: 5000,
+    description:
+      "Deterministic QA validator for multi-agent JSON handoffs: JSON Schema check, placeholder detection, and duplicate item detection.",
+    inputSchema: {
+      type: "object",
+      required: ["payload"],
+      properties: {
+        payload: {},
+        schema: { type: "object" },
+      },
+    },
+    outputExample: {
+      pass: true,
+      qualityScore: 100,
+      findings: [],
+    },
+  },
+};
+
+export interface HandlerDeps {
+  store?: GuardStore;
+  fetchFn?: typeof fetch;
+}
+
+export async function handleRequest(
+  request: Request,
+  env: Env,
+  deps: HandlerDeps = {}
+): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const store = deps.store ?? getStore(env.DB);
+  const fetchFn = deps.fetchFn ?? fetch;
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
+  // Public discovery & landing endpoints
+  if (request.method === "GET" && path === "/") {
+    return withCors(
+      new Response(renderLandingHtml(url.origin, env), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      })
+    );
+  }
+
+  if (request.method === "GET" && path === "/.well-known/agent.json") {
+    return jsonResponse(buildAgentCard(url.origin, env));
+  }
+
+  if (request.method === "GET" && path === "/llms.txt") {
+    return withCors(
+      new Response(buildLlmsTxt(url.origin, env), {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      })
+    );
+  }
+
+  if (request.method === "GET" && path === "/health") {
+    const metrics = await store.getMetricsSummary();
+    return jsonResponse({
+      status: "ok",
+      name: env.APP_NAME || "AgentGuard",
+      version: env.APP_VERSION || "0.1.0",
+      x402Enabled: env.X402_ENABLED !== "false",
+      network: env.X402_NETWORK || "eip155:8453",
+      storage: env.DB ? "d1" : "memory",
+      metrics,
+    });
+  }
+
+  // Free capped demo endpoint (max 3 tools)
+  if (request.method === "POST" && path === "/demo/scan-mcp") {
+    let body: McpScanInput;
+    try {
+      body = (await request.json()) as McpScanInput;
+    } catch {
+      return jsonResponse({ error: "Invalid JSON body" }, 400);
+    }
+    if (!Array.isArray(body.tools) || body.tools.length === 0) {
+      return jsonResponse({ error: "Field 'tools' must be a non-empty array" }, 400);
+    }
+    if (body.tools.length > 3) {
+      return jsonResponse(
+        { error: "Free demo is limited to 3 tools. Use paid POST /v1/scan/mcp ($0.005 USDC) for unlimited manifests." },
+        400
+      );
+    }
+    const result = await scanMcpManifest(body, store);
+    await store.recordMetric("/demo/scan-mcp", "free");
+    return jsonResponse(result);
+  }
+
+  // Remote MCP Server (Streamable HTTP JSON-RPC 2.0)
+  if (request.method === "POST" && path === "/mcp") {
+    const res = await handleMcpRequest(request, env, store, fetchFn);
+    return withCors(res);
+  }
+
+  // Paid x402 v1 REST endpoints
+  const spec = ROUTE_SPECS[path];
+  if (request.method === "POST" && spec) {
+    const pay = await enforceX402Payment(request, spec, env, fetchFn);
+    if (!pay.allowed && pay.response402) {
+      await store.recordMetric(path, "challenge_402");
+      return withCors(pay.response402);
+    }
+
+    let rawBody: Record<string, unknown>;
+    try {
+      rawBody = (await request.json()) as Record<string, unknown>;
+    } catch {
+      await store.recordMetric(path, "error");
+      return jsonResponse({ error: "Invalid JSON body (not charged)" }, 400);
+    }
+
+    let result: unknown;
+    try {
+      if (path === "/v1/scan/mcp") {
+        if (!Array.isArray(rawBody.tools)) {
+          return jsonResponse({ error: "Field 'tools' must be an array (not charged)" }, 400);
+        }
+        result = await scanMcpManifest(rawBody as unknown as McpScanInput, store);
+      } else if (path === "/v1/scan/x402") {
+        if (typeof rawBody.url !== "string" || !rawBody.url.trim()) {
+          return jsonResponse({ error: "Field 'url' is required (not charged)" }, 400);
+        }
+        result = await auditX402Endpoint(rawBody as unknown as X402AuditInput, store, fetchFn);
+      } else if (path === "/v1/sanitize/url") {
+        if (typeof rawBody.url !== "string" && typeof rawBody.html !== "string") {
+          return jsonResponse({ error: "Either 'url' or 'html' is required (not charged)" }, 400);
+        }
+        result = await sanitizeWebContent(rawBody as unknown as UrlSanitizeInput, fetchFn);
+      } else if (path === "/v1/validate/handoff") {
+        if (!("payload" in rawBody)) {
+          return jsonResponse({ error: "Field 'payload' is required (not charged)" }, 400);
+        }
+        result = validateAgentHandoff(rawBody as unknown as HandoffValidateInput);
+      }
+    } catch (err) {
+      await store.recordMetric(path, "error");
+      return jsonResponse(
+        { error: err instanceof Error ? err.message : "Processing failed (not charged)" },
+        400
+      );
+    }
+
+    const extraHeaders: Record<string, string> = {};
+    if (pay.paid && pay.settle) {
+      const settled = await pay.settle();
+      if (settled.paymentResponseHeader) {
+        extraHeaders["PAYMENT-RESPONSE"] = settled.paymentResponseHeader;
+      }
+      await store.recordMetric(path, "paid", settled.ok ? spec.priceMicroUsdc : 0);
+    } else {
+      await store.recordMetric(path, "free");
+    }
+
+    return jsonResponse(result, 200, extraHeaders);
+  }
+
+  return jsonResponse({ error: "Not found", docs: `${url.origin}/llms.txt` }, 404);
+}
+
+export default {
+  fetch(request: Request, env: Env): Promise<Response> {
+    return handleRequest(request, env);
+  },
+};

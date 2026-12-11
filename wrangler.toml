@@ -1,0 +1,21 @@
+name = "agentguard"
+main = "src/index.ts"
+compatibility_date = "2026-01-15"
+
+[vars]
+APP_NAME = "AgentGuard"
+APP_VERSION = "0.1.0"
+# Base Mainnet CAIP-2: eip155:8453 | Base Sepolia Testnet: eip155:84532
+X402_NETWORK = "eip155:8453"
+# Base Mainnet USDC: 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913
+X402_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+# Mainnet Base facilitator (PayAI free tier; or switch to Coinbase CDP Facilitator for x402 Bazaar auto-listing)
+X402_FACILITATOR_URL = "https://facilitator.payai.network"
+# Set PAY_TO_ADDRESS via `wrangler secret put PAY_TO_ADDRESS` or update before deploy
+PAY_TO_ADDRESS = "0x0000000000000000000000000000000000000000"
+X402_ENABLED = "true"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "agentguard-db"
+database_id = "f7363fcb-e2fd-4d5d-a0bf-e37505ebf777"

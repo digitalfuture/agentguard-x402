@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "name": "io.github.digitalfuture/agentguard-x402",
+  "description": "Pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, and A2A handoff validator (pay-per-call via x402 USDC on Base).",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/digitalfuture/agentguard-x402",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://agentguard.pulauberapi.workers.dev/mcp"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "agentguard-x402",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pre-flight security, MCP tool-poisoning scanner, rug-pull pin tracker, URL sanitizer, and A2A handoff validator powered by x402 (USDC on Base) and MCP on Cloudflare Workers.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/run.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply agentguard-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply agentguard-db --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260101.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}
