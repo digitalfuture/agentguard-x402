@@ -102,10 +102,10 @@ export async function auditX402Endpoint(
   const startedAt = Date.now();
   let response: Response | null = null;
   let latencyMs = 0;
+  const controller = new AbortController();
 
+  const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
     response = await fetchFn(targetUrl, {
       method: input.method ?? "GET",
       redirect: "manual",
@@ -115,7 +115,6 @@ export async function auditX402Endpoint(
         "User-Agent": "AgentGuard-Auditor/0.1 (+x402-preflight)",
       },
     });
-    clearTimeout(timer);
     latencyMs = Date.now() - startedAt;
   } catch (err) {
     latencyMs = Date.now() - startedAt;
@@ -126,6 +125,8 @@ export async function auditX402Endpoint(
       location: "network",
       message: `Endpoint unreachable or timed out: ${err instanceof Error ? err.message : "unknown error"}`,
     });
+  } finally {
+    clearTimeout(timer);
   }
 
   const httpStatus = response ? response.status : null;

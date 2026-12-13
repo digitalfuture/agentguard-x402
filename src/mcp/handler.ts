@@ -109,11 +109,11 @@ const MCP_TOOLS = [
 ];
 
 const TOOL_PRICES_MICRO_USDC: Record<string, number> = {
-  scan_mcp_manifest: 5000, // $0.005
-  audit_x402_endpoint: 5000, // $0.005
-  sanitize_url: 10000, // $0.010
-  validate_handoff: 5000, // $0.005
-  find_safe_x402_endpoint: 2000, // $0.002
+  scan_mcp_manifest: 2000, // $0.002
+  audit_x402_endpoint: 2000, // $0.002
+  sanitize_url: 5000, // $0.005
+  validate_handoff: 2000, // $0.002
+  find_safe_x402_endpoint: 1000, // $0.001
 };
 
 function rpcOk(id: string | number | null | undefined, result: unknown, extraHeaders?: Record<string, string>): Response {
@@ -190,11 +190,11 @@ export async function handleMcpRequest(
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
                 paidTools: {
-                  scan_mcp_manifest: "$0.005",
-                  audit_x402_endpoint: "$0.005",
-                  sanitize_url: "$0.010",
-                  validate_handoff: "$0.005",
-                  find_safe_x402_endpoint: "$0.002",
+                  scan_mcp_manifest: "$0.002",
+                  audit_x402_endpoint: "$0.002",
+                  sanitize_url: "$0.005",
+                  validate_handoff: "$0.002",
+                  find_safe_x402_endpoint: "$0.001",
                 },
               },
               null,
@@ -221,7 +221,11 @@ export async function handleMcpRequest(
 
     const pay = await enforceX402Payment(request, spec, env, fetchFn);
     if (!pay.allowed && pay.response402) {
-      await store.recordMetric(`/mcp:${toolName}`, "challenge_402");
+      if (pay.verifyRejected) {
+        await store.recordMetric(`/mcp:${toolName}:verify_rejected`, "error");
+      } else {
+        await store.recordMetric(`/mcp:${toolName}`, "challenge_402");
+      }
       return pay.response402;
     }
 

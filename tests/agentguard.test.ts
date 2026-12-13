@@ -323,7 +323,7 @@ test("x402 v2 payment challenge, verify, settle, and no-charge-on-error guarante
   };
   assert.equal(body402.x402Version, 2);
   assert.equal(body402.accepts[0].network, "eip155:8453");
-  assert.equal(body402.accepts[0].amount, "5000");
+  assert.equal(body402.accepts[0].amount, "2000");
   assert.ok(body402.extensions.bazaar);
 
   // 2. With valid PAYMENT-SIGNATURE -> verify + execute + settle -> 200 + PAYMENT-RESPONSE
@@ -499,4 +499,14 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   assert.equal(routed.matches.length, 1);
   assert.equal(routed.matches[0].providerName, "MockFinance");
   assert.equal(routed.matches[0].priceUsd, 0.003);
+
+  // Check SVG safety badge
+  const badgeRes = await handleRequest(
+    new Request("https://guard.example/badge/x402?url=https://fin.example.org/v1/btc"),
+    freeEnv,
+    { store }
+  );
+  assert.equal(badgeRes.status, 200);
+  assert.match(badgeRes.headers.get("content-type") || "", /image\/svg\+xml/);
+  assert.match(await badgeRes.text(), /SAFE \(0\/100\)/);
 });

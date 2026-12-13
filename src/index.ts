@@ -60,7 +60,7 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
   "/v1/scan/mcp": {
     path: "/v1/scan/mcp",
     method: "POST",
-    priceMicroUsdc: 5000,
+    priceMicroUsdc: 2000,
     description:
       "Scan MCP tool definitions for tool-poisoning, prompt injections, secret exfiltration, invisible Unicode, and rug-pull hash changes.",
     inputSchema: {
@@ -83,7 +83,7 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
   "/v1/scan/x402": {
     path: "/v1/scan/x402",
     method: "POST",
-    priceMicroUsdc: 5000,
+    priceMicroUsdc: 2000,
     description:
       "Pre-flight security, price-drain cap, USDC allowlist, TLS, and uptime reputation audit for external x402 endpoints.",
     inputSchema: {
@@ -106,7 +106,7 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
   "/v1/sanitize/url": {
     path: "/v1/sanitize/url",
     method: "POST",
-    priceMicroUsdc: 10000,
+    priceMicroUsdc: 5000,
     description:
       "Fetch a webpage or clean raw HTML, strip hidden prompt injections and invisible Unicode, return clean Markdown + threat report.",
     inputSchema: {
@@ -127,7 +127,7 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
   "/v1/validate/handoff": {
     path: "/v1/validate/handoff",
     method: "POST",
-    priceMicroUsdc: 5000,
+    priceMicroUsdc: 2000,
     description:
       "Deterministic QA validator for multi-agent JSON handoffs: JSON Schema check, placeholder detection, and duplicate item detection.",
     inputSchema: {
@@ -147,7 +147,7 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
   "/v1/radar/route": {
     path: "/v1/radar/route",
     method: "POST",
-    priceMicroUsdc: 2000,
+    priceMicroUsdc: 1000,
     description:
       "AgentPulse router: find live, audited, lowest-cost x402 endpoints matching your task query and max USD budget.",
     inputSchema: {
@@ -161,7 +161,7 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
     },
     outputExample: {
       matches: [],
-      totalIndexed: 10,
+      totalIndexed: 50,
     },
   },
 };
@@ -196,7 +196,7 @@ export async function handleRequest(
   }
 
   if (request.method === "GET" && path === "/radar") {
-    const endpoints = await store.listRadarEndpoints(50);
+    const endpoints = await store.listRadarEndpoints(100);
     return withCors(
       new Response(renderRadarHtml(url.origin, endpoints), {
         status: 200,
@@ -205,8 +205,35 @@ export async function handleRequest(
     );
   }
 
+  if (request.method === "GET" && path === "/badge/x402") {
+    const target = url.searchParams.get("url") || "";
+    const endpoints = await store.listRadarEndpoints(150);
+    const found = endpoints.find((e) => e.endpointUrl === target || e.endpointUrl.startsWith(target));
+    const label = "AgentGuard x402";
+    const status = found
+      ? `${found.verdict.toUpperCase()} (${found.riskScore}/100)`
+      : "UNVERIFIED";
+    const color = !found
+      ? "#64748b"
+      : found.verdict === "safe"
+      ? "#16a34a"
+      : found.verdict === "caution"
+      ? "#d97706"
+      : "#dc2626";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="230" height="22" role="img" aria-label="${label}: ${status}"><rect width="110" height="22" rx="4" fill="#0f172a"/><rect x="106" width="124" height="22" rx="4" fill="${color}"/><g fill="#fff" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11" font-weight="600"><text x="54" y="15">${label}</text><text x="168" y="15">${status}</text></g></svg>`;
+    return withCors(
+      new Response(svg, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      })
+    );
+  }
+
   if (request.method === "GET" && path === "/v1/radar/summary") {
-    const endpoints = await store.listRadarEndpoints(50);
+    const endpoints = await store.listRadarEndpoints(100);
     await store.recordMetric("/v1/radar/summary", "free");
     return jsonResponse({
       totalIndexed: endpoints.length,
@@ -243,11 +270,11 @@ export async function handleRequest(
 
   if (request.method === "GET" && path === "/health") {
     const metrics = await store.getMetricsSummary();
-    const radar = await store.listRadarEndpoints(50);
+    const radar = await store.listRadarEndpoints(150);
     return jsonResponse({
       status: "ok",
       name: env.APP_NAME || "AgentGuard",
-      version: env.APP_VERSION || "0.2.0",
+      version: env.APP_VERSION || "0.3.0",
       x402Enabled: env.X402_ENABLED !== "false",
       network: env.X402_NETWORK || "eip155:8453",
       storage: env.DB ? "d1" : "memory",
@@ -302,7 +329,11 @@ export async function handleRequest(
   if (request.method === "POST" && spec) {
     const pay = await enforceX402Payment(request, spec, env, fetchFn);
     if (!pay.allowed && pay.response402) {
-      await store.recordMetric(path, "challenge_402");
+      if (pay.verifyRejected) {
+        await store.recordMetric(`${path}:verify_rejected`, "error");
+      } else {
+        await store.recordMetric(path, "challenge_402");
+      }
       return withCors(pay.response402);
     }
 

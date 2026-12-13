@@ -27,31 +27,31 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
         id: "scan-mcp",
         name: "MCP Tool-Poisoning & Rug-Pull Scanner",
         endpoint: `${origin}/v1/scan/mcp`,
-        priceUsd: 0.005,
+        priceUsd: 0.002,
       },
       {
         id: "audit-x402",
         name: "x402 Endpoint Pre-Flight Security & Price Auditor",
         endpoint: `${origin}/v1/scan/x402`,
-        priceUsd: 0.005,
+        priceUsd: 0.002,
       },
       {
         id: "sanitize-url",
         name: "Prompt-Injection-Safe Webpage to Markdown Sanitizer",
         endpoint: `${origin}/v1/sanitize/url`,
-        priceUsd: 0.01,
+        priceUsd: 0.005,
       },
       {
         id: "validate-handoff",
         name: "Multi-Agent JSON Handoff QA Validator",
         endpoint: `${origin}/v1/validate/handoff`,
-        priceUsd: 0.005,
+        priceUsd: 0.002,
       },
       {
         id: "radar-route",
         name: "AgentPulse Safe x402 Endpoint Router",
         endpoint: `${origin}/v1/radar/route`,
-        priceUsd: 0.002,
+        priceUsd: 0.001,
       },
     ],
   };
@@ -80,36 +80,36 @@ export function buildX402DiscoveryJson(origin: string, env: Env): Record<string,
       {
         url: `${origin}/v1/scan/mcp`,
         method: "POST",
-        priceUsd: "0.005",
-        amount: "5000",
+        priceUsd: "0.002",
+        amount: "2000",
         description: "Scan MCP tool manifests for tool-poisoning, prompt injections, secret exfiltration, Unicode tags, and rug-pull hash changes.",
       },
       {
         url: `${origin}/v1/scan/x402`,
         method: "POST",
-        priceUsd: "0.005",
-        amount: "5000",
+        priceUsd: "0.002",
+        amount: "2000",
         description: "Pre-flight safety, price-drain cap, USDC allowlist, TLS, and uptime reputation audit for external x402 endpoints.",
       },
       {
         url: `${origin}/v1/sanitize/url`,
         method: "POST",
-        priceUsd: "0.010",
-        amount: "10000",
+        priceUsd: "0.005",
+        amount: "5000",
         description: "Fetch a webpage or raw HTML, strip hidden prompt injections and invisible Unicode, return clean Markdown + threat report.",
       },
       {
         url: `${origin}/v1/validate/handoff`,
         method: "POST",
-        priceUsd: "0.005",
-        amount: "5000",
+        priceUsd: "0.002",
+        amount: "2000",
         description: "Deterministic QA validator for multi-agent JSON handoffs: JSON Schema validation, placeholder/stub detection, duplicate checks.",
       },
       {
         url: `${origin}/v1/radar/route`,
         method: "POST",
-        priceUsd: "0.002",
-        amount: "2000",
+        priceUsd: "0.001",
+        amount: "1000",
         description: "Find live, audited, lowest-cost x402 endpoints matching a capability query and max USD price cap.",
       },
     ],
@@ -131,11 +131,14 @@ export function buildLlmsTxt(origin: string, env: Env): string {
 - Health & Metrics: ${origin}/health
 
 ## Paid Endpoints (x402 v2 — USDC on Base)
-- POST ${origin}/v1/scan/mcp ($0.005 USDC): Scan MCP tool definitions for tool-poisoning, prompt injections, secret exfiltration, invisible Unicode, and rug-pull hash changes.
-- POST ${origin}/v1/scan/x402 ($0.005 USDC): Pre-flight audit of an external x402 endpoint (price cap check, verified USDC allowlist, TLS/SSRF check, uptime reputation).
-- POST ${origin}/v1/sanitize/url ($0.010 USDC): Fetch and sanitize a webpage (or raw HTML) into clean Markdown with hidden prompt-injections stripped.
-- POST ${origin}/v1/validate/handoff ($0.005 USDC): Validate agent-to-agent JSON payloads against JSON Schema and detect LLM stubs/placeholders/duplicates.
-- POST ${origin}/v1/radar/route ($0.002 USDC): Route to live, audited, safe x402 endpoints matching your task query and budget cap.
+- POST ${origin}/v1/scan/mcp ($0.002 USDC): Scan MCP tool definitions for tool-poisoning, prompt injections, secret exfiltration, invisible Unicode, and rug-pull hash changes.
+- POST ${origin}/v1/scan/x402 ($0.002 USDC): Pre-flight audit of an external x402 endpoint (price cap check, verified USDC allowlist, TLS/SSRF check, uptime reputation).
+- POST ${origin}/v1/sanitize/url ($0.005 USDC): Fetch and sanitize a webpage (or raw HTML) into clean Markdown with hidden prompt-injections stripped.
+- POST ${origin}/v1/validate/handoff ($0.002 USDC): Validate agent-to-agent JSON payloads against JSON Schema and detect LLM stubs/placeholders/duplicates.
+- POST ${origin}/v1/radar/route ($0.001 USDC): Route to live, audited, safe x402 endpoints matching your task query and budget cap.
+
+## Embeddable Safety Badge (Free SVG)
+- GET ${origin}/badge/x402?url=<encoded_endpoint_url>
 
 ## Free Demo Endpoint
 - POST ${origin}/demo/scan-mcp (Free, max 3 tools per request): Try MCP manifest scanning without payment.
@@ -262,27 +265,27 @@ export function renderLandingHtml(origin: string, env: Env): string {
     <div class="grid">
       <div class="card">
         <h3>POST /v1/scan/mcp</h3>
-        <div class="price">$0.005 USDC / call</div>
+        <div class="price">$0.002 USDC / call</div>
         <p>Detects MCP tool poisoning, hidden Unicode tags, credential exfiltration, cross-tool hijacking, and SHA-256 rug-pull changes.</p>
       </div>
       <div class="card">
         <h3>POST /v1/scan/x402</h3>
-        <div class="price">$0.005 USDC / call</div>
+        <div class="price">$0.002 USDC / call</div>
         <p>Pre-flight audit of external x402 endpoints before paying: price-drain cap check, verified USDC contract, TLS &amp; uptime history.</p>
       </div>
       <div class="card">
         <h3>POST /v1/sanitize/url</h3>
-        <div class="price">$0.010 USDC / call</div>
+        <div class="price">$0.005 USDC / call</div>
         <p>Fetches a URL (or cleans raw HTML), strips CSS-hidden &amp; comment prompt injections, returns clean Markdown + threat report.</p>
       </div>
       <div class="card">
         <h3>POST /v1/validate/handoff</h3>
-        <div class="price">$0.005 USDC / call</div>
+        <div class="price">$0.002 USDC / call</div>
         <p>Deterministic QA judge for multi-agent JSON handoffs: JSON Schema validation, placeholder/stub detection, duplicate checks.</p>
       </div>
       <div class="card">
         <h3>POST /v1/radar/route</h3>
-        <div class="price">$0.002 USDC / call</div>
+        <div class="price">$0.001 USDC / call</div>
         <p>AgentPulse router: finds live, audited, lowest-cost x402 endpoints matching a capability query and USD price cap.</p>
       </div>
     </div>

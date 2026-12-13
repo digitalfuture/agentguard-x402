@@ -12,6 +12,8 @@ export interface X402RouteSpec {
 export interface X402PaymentCheckResult {
   allowed: boolean;
   paid: boolean;
+  verifyRejected?: boolean;
+  verifyReason?: string;
   response402?: Response;
   settle?: () => Promise<{ ok: boolean; txHash?: string; paymentResponseHeader?: string; error?: string }>;
 }
@@ -62,6 +64,9 @@ export function buildPaymentRequiredPayload(
         asset,
         amount,
         maxAmountRequired: amount,
+        resource: requestUrl,
+        description: spec.description,
+        mimeType: "application/json",
         payTo,
         maxTimeoutSeconds: 60,
         extra: {
@@ -134,6 +139,8 @@ export async function enforceX402Payment(
     return {
       allowed: false,
       paid: false,
+      verifyRejected: true,
+      verifyReason: "malformed_header",
       response402: new Response(
         JSON.stringify({
           error: "Malformed PAYMENT-SIGNATURE header (expected base64-encoded JSON)",
@@ -192,6 +199,8 @@ export async function enforceX402Payment(
     return {
       allowed: false,
       paid: false,
+      verifyRejected: true,
+      verifyReason,
       response402: new Response(
         JSON.stringify({
           error: `Payment verification rejected: ${verifyReason}`,
