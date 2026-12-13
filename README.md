@@ -1,5 +1,7 @@
 # AgentGuard — Pre-Flight Security & Trust API for AI Agents (`x402` + `MCP` + `A2A`)
 
+[![AgentGuard — MCP Security & x402 Radar — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge)
+
 **Live Endpoint:** https://agentguard.pulauberapi.workers.dev  
 **Remote MCP (Streamable HTTP):** `https://agentguard.pulauberapi.workers.dev/mcp`  
 **A2A Agent Card:** `https://agentguard.pulauberapi.workers.dev/.well-known/agent.json`  

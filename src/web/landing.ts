@@ -316,6 +316,11 @@ Content-Type: application/json
 }</textarea>
     <button onclick="runDemo()">Scan Manifest (Free Demo)</button>
     <pre id="out"></pre>
+
+    <div style="margin-top:42px;padding-top:20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <span style="color:var(--muted);font-size:0.85rem;">Listed in Official MCP Registry (<code>io.github.digitalfuture/agentguard-x402</code>)</span>
+      <a href="https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="AgentGuard — MCP Security &amp; x402 Radar — listed on Serverdex" width="123" height="40" loading="lazy" /></a>
+    </div>
   </div>
   <script>
     async function runDemo() {
