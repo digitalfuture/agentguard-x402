@@ -127,11 +127,18 @@ export interface HandoffValidateResult {
   validatedAt: string;
 }
 
+export interface D1RunResultLike {
+  success: boolean;
+  meta?: {
+    changes?: number;
+  };
+}
+
 export interface D1PreparedStatementLike {
   bind(...values: unknown[]): D1PreparedStatementLike;
   first<T = unknown>(): Promise<T | null>;
   all<T = unknown>(): Promise<{ results: T[] }>;
-  run(): Promise<{ success: boolean }>;
+  run(): Promise<D1RunResultLike>;
 }
 
 export interface D1DatabaseLike {
@@ -149,4 +156,5 @@ export interface Env {
   PAY_TO_ADDRESS?: string;
   X402_ENABLED?: string;
   DEMO_BYPASS_TOKEN?: string;
+  BASE_RPC_URL?: string;
 }

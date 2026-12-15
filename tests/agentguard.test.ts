@@ -388,7 +388,7 @@ test("Remote MCP JSON-RPC 2.0 server lists tools, runs free info, and gates paid
     { store }
   );
   const listData = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
-  assert.equal(listData.result.tools.length, 6);
+  assert.equal(listData.result.tools.length, 7);
 
   const freeToolRes = await handleRequest(
     new Request("https://guard.example/mcp", {
@@ -509,4 +509,179 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   assert.equal(badgeRes.status, 200);
   assert.match(badgeRes.headers.get("content-type") || "", /image\/svg\+xml/);
   assert.match(await badgeRes.text(), /SAFE \(0\/100\)/);
+});
+
+test("Self-Serve Base USDC API Key claim, anti-double-claim, paid deduction, and no-charge-on-error", async () => {
+  const store = new MemoryGuardStore();
+  const txHash = "0x" + "ab".repeat(32);
+  const payToTopic = "0x" + TEST_ENV.PAY_TO_ADDRESS!.slice(2).toLowerCase().padStart(64, "0");
+  const payerTopic = "0x" + "1111111111111111111111111111111111111111".padStart(64, "0");
+  const amountHex = "0x" + (250_000).toString(16).padStart(64, "0"); // $0.25 USDC
+
+  const mockBaseRpc: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          status: "0x1",
+          logs: [
+            {
+              address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              topics: [
+                "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+                payerTopic,
+                payToTopic,
+              ],
+              data: amountHex,
+            },
+          ],
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+
+  // 1. Claim API key from Base USDC receipt
+  const claimRes = await handleRequest(
+    new Request("https://guard.example/v1/keys/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ txHash }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockBaseRpc }
+  );
+  assert.equal(claimRes.status, 200);
+  const claimed = (await claimRes.json()) as { ok: boolean; apiKey: string; balanceMicroUsdc: number };
+  assert.equal(claimed.ok, true);
+  assert.ok(claimed.apiKey.startsWith("ag_live_"));
+  assert.equal(claimed.balanceMicroUsdc, 250_000);
+
+  // 2. Re-claiming the exact same txHash MUST fail with 409
+  const dupRes = await handleRequest(
+    new Request("https://guard.example/v1/keys/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ txHash }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockBaseRpc }
+  );
+  assert.equal(dupRes.status, 409);
+
+  // 3. Call paid endpoint using X-API-Key -> deducts $0.002 (2000 micro-USDC)
+  const paidRes = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": claimed.apiKey,
+      },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(paidRes.status, 200);
+  assert.equal(paidRes.headers.get("x-agentguard-balance-microusdc"), "248000");
+
+  // 4. Invalid body with API key -> 400, balance MUST remain 248000
+  const badRes = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${claimed.apiKey}`,
+      },
+      body: "not-json",
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(badRes.status, 400);
+
+  const balRes = await handleRequest(
+    new Request("https://guard.example/v1/keys/balance", {
+      method: "GET",
+      headers: { "X-API-Key": claimed.apiKey },
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(balRes.status, 200);
+  const bal = (await balRes.json()) as { balanceMicroUsdc: number; callsCount: number };
+  assert.equal(bal.balanceMicroUsdc, 248_000);
+  assert.equal(bal.callsCount, 1);
+});
+
+test("x402 v1 compatibility, MCP _meta[x402/payment] transport, and verify_rejected reason telemetry", async () => {
+  const store = new MemoryGuardStore();
+  let capturedVerifyBody: Record<string, unknown> | null = null;
+
+  const mockV1Facilitator: typeof fetch = async (input, init) => {
+    const u = String(input);
+    if (u.endsWith("/verify")) {
+      capturedVerifyBody = JSON.parse(String(init?.body || "{}")) as Record<string, unknown>;
+      return new Response(JSON.stringify({ isValid: true }), { status: 200 });
+    }
+    if (u.endsWith("/settle")) {
+      return new Response(JSON.stringify({ success: true, transaction: "0x1234" }), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  // 1. MCP call with params._meta["x402/payment"] using x402 v1 payload
+  const mcpPaidRes = await handleRequest(
+    new Request("https://guard.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name: "find_safe_x402_endpoint",
+          arguments: { query: "security", limit: 3 },
+          _meta: {
+            "x402/payment": { x402Version: 1, scheme: "exact", network: "base", payload: { sig: "0x1" } },
+          },
+        },
+      }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockV1Facilitator }
+  );
+  assert.equal(mcpPaidRes.status, 200);
+  assert.ok(mcpPaidRes.headers.get("payment-response"));
+  assert.equal(capturedVerifyBody?.x402Version, 1);
+  assert.equal((capturedVerifyBody?.paymentRequirements as Record<string, unknown>)?.network, "base");
+
+  // 2. Rejected payment logs exact verifyReason slug in /health metrics
+  const mockRejectFacilitator: typeof fetch = async () =>
+    new Response(JSON.stringify({ isValid: false, invalidReason: "insufficient_funds" }), { status: 400 });
+
+  const rejRes = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "PAYMENT-SIGNATURE": btoa(JSON.stringify({ x402Version: 2, payload: {} })),
+      },
+      body: JSON.stringify({ tools: [] }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockRejectFacilitator }
+  );
+  assert.equal(rejRes.status, 402);
+  const rejJson = (await rejRes.json()) as { error: string; alternativePayment?: { type: string } };
+  assert.match(rejJson.error, /insufficient_funds/);
+  assert.equal(rejJson.alternativePayment?.type, "prepaid_usdc_api_key");
+
+  const healthRes = await handleRequest(new Request("https://guard.example/health"), TEST_ENV, { store });
+  const health = (await healthRes.json()) as { metrics: Array<{ route: string; errors: number }> };
+  assert.ok(
+    health.metrics.some(
+      (m) => m.route === "/v1/scan/mcp:verify_rejected:insufficient_funds" && m.errors === 1
+    )
+  );
 });

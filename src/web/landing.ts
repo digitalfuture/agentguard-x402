@@ -7,9 +7,15 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 safety radar. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.2.0",
+    version: env.APP_VERSION || "0.4.0",
     protocols: {
       mcp: `${origin}/mcp`,
+      prepaidUsdcApiKeys: {
+        claim: `${origin}/v1/keys/claim`,
+        balance: `${origin}/v1/keys/balance`,
+        payTo: env.PAY_TO_ADDRESS || "",
+        minDepositUsd: 0.1,
+      },
       x402: {
         version: 2,
         discovery: `${origin}/.well-known/x402.json`,
@@ -140,6 +146,12 @@ export function buildLlmsTxt(origin: string, env: Env): string {
 ## Embeddable Safety Badge (Free SVG)
 - GET ${origin}/badge/x402?url=<encoded_endpoint_url>
 
+## Self-Serve Base USDC Prepaid API Keys (No x402 Wallet Required)
+- Send >= $0.10 USDC on Base Mainnet to ${env.PAY_TO_ADDRESS || "PAY_TO_ADDRESS"}
+- POST ${origin}/v1/keys/claim with {"txHash": "0x..."} (or call MCP tool claim_usdc_api_key) to receive an instant ag_live_... key
+- Pass X-API-Key: ag_live_... (or Authorization: Bearer ag_live_...) on any paid REST or MCP endpoint
+- GET ${origin}/v1/keys/balance to check remaining micro-USDC balance
+
 ## Free Demo Endpoint
 - POST ${origin}/demo/scan-mcp (Free, max 3 tools per request): Try MCP manifest scanning without payment.
 `;
@@ -195,7 +207,7 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
   <div class="wrap">
     <a href="/">← Back to AgentGuard</a>
     <h1>AgentPulse — Live x402 Endpoint Radar</h1>
-    <p class="sub">Continuously audited public x402 endpoints checked for HTTP 402 validity, Base USDC pricing, latency, and payment safety. Programmatic routing API: <code>POST ${origin}/v1/radar/route</code> ($0.002 USDC) or free summary at <a href="/v1/radar/summary">/v1/radar/summary</a>.</p>
+    <p class="sub">Continuously audited public x402 endpoints checked for HTTP 402 validity, Base USDC pricing, latency, and payment safety. Programmatic routing API: <code>POST ${origin}/v1/radar/route</code> ($0.001 USDC) or free summary at <a href="/v1/radar/summary">/v1/radar/summary</a>.</p>
     <table>
       <thead>
         <tr>
@@ -216,8 +228,9 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.2.0";
+  const version = env.APP_VERSION || "0.4.0";
   const network = env.X402_NETWORK || "eip155:8453";
+  const payTo = env.PAY_TO_ADDRESS || "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -295,6 +308,12 @@ export function renderLandingHtml(origin: string, env: Env): string {
 Content-Type: application/json
 
 {"jsonrpc":"2.0","id":1,"method":"tools/list"}</pre>
+
+    <h2>No x402 Wallet? Self-Serve Base USDC Prepaid API Keys (Claude / Cursor / REST)</h2>
+    <pre># 1. Send &gt;= $0.10 USDC on Base Mainnet to: ${payTo}
+# 2. Claim an instant API key (on-chain verified in ~2s, zero KYC):
+curl -X POST ${origin}/v1/keys/claim -H "Content-Type: application/json" -d '{"txHash":"0xYOUR_BASE_TX_HASH"}'
+# 3. Pass X-API-Key: ag_live_... on any /v1/* or /mcp request ($0.001-$0.005 deducted per call)</pre>
 
     <h2 id="demo">Live Demo — Free MCP Tool-Poisoning Scanner (max 3 tools)</h2>
     <textarea id="demoInput">{

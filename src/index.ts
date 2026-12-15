@@ -15,7 +15,12 @@ import {
   runRadarCrawl,
   type RadarRouteQuery,
 } from "./radar/agentpulse.js";
-import { enforceX402Payment, type X402RouteSpec } from "./x402/middleware.js";
+import {
+  enforceX402Payment,
+  sanitizeVerifyReason,
+  type X402RouteSpec,
+} from "./x402/middleware.js";
+import { claimUsdcApiKey, extractApiKey, lookupApiKeyBalance } from "./keys/usdc-keys.js";
 import { handleMcpRequest } from "./mcp/handler.js";
 import {
   buildAgentCard,
@@ -28,8 +33,10 @@ import {
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, PAYMENT-SIGNATURE, X-PAYMENT, X-AgentGuard-Bypass",
-  "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Authorization, X-API-Key, PAYMENT-SIGNATURE, X-PAYMENT, X-AgentGuard-Bypass",
+  "Access-Control-Expose-Headers":
+    "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-AgentGuard-Balance-MicroUsdc",
 };
 
 function withCors(response: Response): Response {
@@ -196,7 +203,7 @@ export async function handleRequest(
   }
 
   if (request.method === "GET" && path === "/radar") {
-    const endpoints = await store.listRadarEndpoints(100);
+    const endpoints = await store.listRadarEndpoints(250);
     return withCors(
       new Response(renderRadarHtml(url.origin, endpoints), {
         status: 200,
@@ -207,7 +214,7 @@ export async function handleRequest(
 
   if (request.method === "GET" && path === "/badge/x402") {
     const target = url.searchParams.get("url") || "";
-    const endpoints = await store.listRadarEndpoints(150);
+    const endpoints = await store.listRadarEndpoints(250);
     const found = endpoints.find((e) => e.endpointUrl === target || e.endpointUrl.startsWith(target));
     const label = "AgentGuard x402";
     const status = found
@@ -233,7 +240,7 @@ export async function handleRequest(
   }
 
   if (request.method === "GET" && path === "/v1/radar/summary") {
-    const endpoints = await store.listRadarEndpoints(100);
+    const endpoints = await store.listRadarEndpoints(250);
     await store.recordMetric("/v1/radar/summary", "free");
     return jsonResponse({
       totalIndexed: endpoints.length,
@@ -270,16 +277,56 @@ export async function handleRequest(
 
   if (request.method === "GET" && path === "/health") {
     const metrics = await store.getMetricsSummary();
-    const radar = await store.listRadarEndpoints(150);
+    const radar = await store.listRadarEndpoints(250);
     return jsonResponse({
       status: "ok",
       name: env.APP_NAME || "AgentGuard",
-      version: env.APP_VERSION || "0.3.0",
+      version: env.APP_VERSION || "0.4.0",
       x402Enabled: env.X402_ENABLED !== "false",
       network: env.X402_NETWORK || "eip155:8453",
       storage: env.DB ? "d1" : "memory",
       radarIndexed: radar.length,
       metrics,
+    });
+  }
+
+  // Self-Serve Base USDC Prepaid API Keys (100% USDC on Base, zero KYC)
+  if (request.method === "POST" && path === "/v1/keys/claim") {
+    let body: { txHash?: string; apiKey?: string };
+    try {
+      body = (await request.json()) as { txHash?: string; apiKey?: string };
+    } catch {
+      return jsonResponse({ error: "Invalid JSON body" }, 400);
+    }
+    const claim = await claimUsdcApiKey(body, env, store, fetchFn);
+    await store.recordMetric("/v1/keys/claim", claim.ok ? "free" : "error");
+    return jsonResponse(claim, claim.status);
+  }
+
+  if (request.method === "GET" && path === "/v1/keys/balance") {
+    const apiKey = extractApiKey(request);
+    if (!apiKey) {
+      return jsonResponse(
+        { error: "Provide X-API-Key: ag_live_... or Authorization: Bearer ag_live_..." },
+        401
+      );
+    }
+    const rec = await lookupApiKeyBalance(apiKey, store);
+    if (!rec) {
+      return jsonResponse({ error: "API key not found" }, 404);
+    }
+    await store.recordMetric("/v1/keys/balance", "free");
+    return jsonResponse({
+      keyPrefix: rec.keyPrefix,
+      balanceMicroUsdc: rec.balanceMicroUsdc,
+      balanceUsd: Number((rec.balanceMicroUsdc / 1e6).toFixed(6)),
+      totalDepositedMicroUsdc: rec.totalDepositedMicroUsdc,
+      totalDepositedUsd: Number((rec.totalDepositedMicroUsdc / 1e6).toFixed(6)),
+      totalSpentMicroUsdc: rec.totalSpentMicroUsdc,
+      totalSpentUsd: Number((rec.totalSpentMicroUsdc / 1e6).toFixed(6)),
+      callsCount: rec.callsCount,
+      createdAt: rec.createdAt,
+      lastUsedAt: rec.lastUsedAt,
     });
   }
 
@@ -309,7 +356,7 @@ export async function handleRequest(
     }
     if (body.tools.length > 3) {
       return jsonResponse(
-        { error: "Free demo is limited to 3 tools. Use paid POST /v1/scan/mcp ($0.005 USDC) for unlimited manifests." },
+        { error: "Free demo is limited to 3 tools. Use paid POST /v1/scan/mcp ($0.002 USDC) via x402 or prepaid Base USDC API key." },
         400
       );
     }
@@ -324,13 +371,14 @@ export async function handleRequest(
     return withCors(res);
   }
 
-  // Paid x402 v1 REST endpoints
+  // Paid x402 / Prepaid Base USDC API Key v1 REST endpoints
   const spec = ROUTE_SPECS[path];
   if (request.method === "POST" && spec) {
-    const pay = await enforceX402Payment(request, spec, env, fetchFn);
+    const pay = await enforceX402Payment(request, spec, env, fetchFn, { store });
     if (!pay.allowed && pay.response402) {
       if (pay.verifyRejected) {
-        await store.recordMetric(`${path}:verify_rejected`, "error");
+        const reason = sanitizeVerifyReason(pay.verifyReason);
+        await store.recordMetric(`${path}:verify_rejected:${reason}`, "error");
       } else {
         await store.recordMetric(path, "challenge_402");
       }
@@ -384,7 +432,11 @@ export async function handleRequest(
       if (settled.paymentResponseHeader) {
         extraHeaders["PAYMENT-RESPONSE"] = settled.paymentResponseHeader;
       }
-      await store.recordMetric(path, "paid", settled.ok ? spec.priceMicroUsdc : 0);
+      if (settled.remainingBalanceMicroUsdc !== undefined) {
+        extraHeaders["X-AgentGuard-Balance-MicroUsdc"] = String(settled.remainingBalanceMicroUsdc);
+      }
+      const metricRoute = pay.paymentMethod === "api_key" ? `${path}:key` : path;
+      await store.recordMetric(metricRoute, "paid", settled.ok ? spec.priceMicroUsdc : 0);
     } else {
       await store.recordMetric(path, "free");
     }

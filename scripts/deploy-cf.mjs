@@ -127,7 +127,7 @@ async function uploadWorker(dbId) {
   const bindings = [
     { type: "d1", name: "DB", id: dbId },
     { type: "plain_text", name: "APP_NAME", text: "AgentGuard" },
-    { type: "plain_text", name: "APP_VERSION", text: "0.3.0" },
+    { type: "plain_text", name: "APP_VERSION", text: "0.4.0" },
     { type: "plain_text", name: "X402_NETWORK", text: fileEnv.X402_NETWORK || "eip155:8453" },
     {
       type: "plain_text",

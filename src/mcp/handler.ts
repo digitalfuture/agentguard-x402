@@ -5,7 +5,12 @@ import { auditX402Endpoint } from "../scanners/x402-auditor.js";
 import { sanitizeWebContent } from "../scanners/url-sanitizer.js";
 import { validateAgentHandoff } from "../scanners/handoff-validator.js";
 import { routeSafeX402Endpoints, type RadarRouteQuery } from "../radar/agentpulse.js";
-import { enforceX402Payment, type X402RouteSpec } from "../x402/middleware.js";
+import {
+  enforceX402Payment,
+  sanitizeVerifyReason,
+  type X402RouteSpec,
+} from "../x402/middleware.js";
+import { claimUsdcApiKey } from "../keys/usdc-keys.js";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -18,16 +23,35 @@ const MCP_TOOLS = [
   {
     name: "agentguard_info",
     description:
-      "Free tool returning AgentGuard capabilities, pricing in USDC on Base (x402), and supported security checks.",
+      "Free tool returning AgentGuard capabilities, pricing in USDC on Base (x402 or prepaid USDC API key), and supported security checks.",
     inputSchema: {
       type: "object",
       properties: {},
     },
   },
   {
+    name: "claim_usdc_api_key",
+    description:
+      "Free tool to claim or top up a self-serve prepaid API key from a Base Mainnet USDC transfer (>= $0.10 USDC). Lets Claude/Cursor/Codex call paid tools without an x402 wallet.",
+    inputSchema: {
+      type: "object",
+      required: ["txHash"],
+      properties: {
+        txHash: {
+          type: "string",
+          description: "Base Mainnet transaction hash (0x...) of your USDC transfer to AgentGuard PAY_TO_ADDRESS",
+        },
+        apiKey: {
+          type: "string",
+          description: "Optional existing ag_live_... API key to top up instead of creating a new key",
+        },
+      },
+    },
+  },
+  {
     name: "scan_mcp_manifest",
     description:
-      "Paid ($0.005 USDC via x402). Scans an MCP server's tool definitions for tool-poisoning, hidden prompt injections, secret exfiltration, Unicode obfuscation, and rug-pull manifest changes.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Scans an MCP server's tool definitions for tool-poisoning, hidden prompt injections, secret exfiltration, Unicode obfuscation, and rug-pull manifest changes.",
     inputSchema: {
       type: "object",
       required: ["tools"],
@@ -52,7 +76,7 @@ const MCP_TOOLS = [
   {
     name: "audit_x402_endpoint",
     description:
-      "Paid ($0.005 USDC via x402). Performs a pre-flight safety, price-cap, and reputation audit on an external x402 endpoint before an agent signs a payment.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Performs a pre-flight safety, price-cap, and reputation audit on an external x402 endpoint before an agent signs a payment.",
     inputSchema: {
       type: "object",
       required: ["url"],
@@ -67,7 +91,7 @@ const MCP_TOOLS = [
   {
     name: "sanitize_url",
     description:
-      "Paid ($0.01 USDC via x402). Fetches a webpage (or cleans raw HTML), strips hidden prompt injections and invisible Unicode, and returns safe Markdown plus a threat report.",
+      "Paid ($0.005 USDC via x402 or X-API-Key). Fetches a webpage (or cleans raw HTML), strips hidden prompt injections and invisible Unicode, and returns safe Markdown plus a threat report.",
     inputSchema: {
       type: "object",
       properties: {
@@ -80,7 +104,7 @@ const MCP_TOOLS = [
   {
     name: "validate_handoff",
     description:
-      "Paid ($0.005 USDC via x402). Validates structured JSON output passed between agents against JSON Schema and detects LLM placeholders/duplicates.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Validates structured JSON output passed between agents against JSON Schema and detects LLM placeholders/duplicates.",
     inputSchema: {
       type: "object",
       required: ["payload"],
@@ -95,7 +119,7 @@ const MCP_TOOLS = [
   {
     name: "find_safe_x402_endpoint",
     description:
-      "Paid ($0.002 USDC via x402). Queries AgentPulse live radar to find verified, safe, lowest-cost x402 endpoints matching a task query and max USD price cap.",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Queries AgentPulse live radar to find verified, safe, lowest-cost x402 endpoints matching a task query and max USD price cap.",
     inputSchema: {
       type: "object",
       properties: {
@@ -186,9 +210,10 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.1.0",
+                version: env.APP_VERSION || "0.4.0",
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
+                payTo: env.PAY_TO_ADDRESS || "",
                 paidTools: {
                   scan_mcp_manifest: "$0.002",
                   audit_x402_endpoint: "$0.002",
@@ -196,12 +221,35 @@ export async function handleMcpRequest(
                   validate_handoff: "$0.002",
                   find_safe_x402_endpoint: "$0.001",
                 },
+                prepaidApiKeys: {
+                  description:
+                    "Send >= $0.10 USDC on Base Mainnet to payTo, call claim_usdc_api_key or POST /v1/keys/claim with your txHash, then send X-API-Key header.",
+                  minDepositUsd: 0.1,
+                  claimTool: "claim_usdc_api_key",
+                },
               },
               null,
               2
             ),
           },
         ],
+      });
+    }
+
+    if (toolName === "claim_usdc_api_key") {
+      const claim = await claimUsdcApiKey(
+        {
+          txHash: typeof args.txHash === "string" ? args.txHash : undefined,
+          apiKey: typeof args.apiKey === "string" ? args.apiKey : undefined,
+        },
+        env,
+        store,
+        fetchFn
+      );
+      await store.recordMetric("/mcp:claim_usdc_api_key", claim.ok ? "free" : "error");
+      return rpcOk(body.id, {
+        isError: !claim.ok,
+        content: [{ type: "text", text: JSON.stringify(claim, null, 2) }],
       });
     }
 
@@ -219,10 +267,15 @@ export async function handleMcpRequest(
       outputExample: { verdict: "safe", riskScore: 0 },
     };
 
-    const pay = await enforceX402Payment(request, spec, env, fetchFn);
+    const rpcMeta =
+      params._meta && typeof params._meta === "object"
+        ? (params._meta as Record<string, unknown>)
+        : undefined;
+    const pay = await enforceX402Payment(request, spec, env, fetchFn, { store, rpcMeta });
     if (!pay.allowed && pay.response402) {
       if (pay.verifyRejected) {
-        await store.recordMetric(`/mcp:${toolName}:verify_rejected`, "error");
+        const reason = sanitizeVerifyReason(pay.verifyReason);
+        await store.recordMetric(`/mcp:${toolName}:verify_rejected:${reason}`, "error");
       } else {
         await store.recordMetric(`/mcp:${toolName}`, "challenge_402");
       }
@@ -253,7 +306,11 @@ export async function handleMcpRequest(
       if (settled.paymentResponseHeader) {
         extraHeaders["PAYMENT-RESPONSE"] = settled.paymentResponseHeader;
       }
-      await store.recordMetric(`/mcp:${toolName}`, "paid", settled.ok ? price : 0);
+      if (settled.remainingBalanceMicroUsdc !== undefined) {
+        extraHeaders["X-AgentGuard-Balance-MicroUsdc"] = String(settled.remainingBalanceMicroUsdc);
+      }
+      const metricRoute = pay.paymentMethod === "api_key" ? `/mcp:${toolName}:key` : `/mcp:${toolName}`;
+      await store.recordMetric(metricRoute, "paid", settled.ok ? price : 0);
     } else {
       await store.recordMetric(`/mcp:${toolName}`, "free");
     }
