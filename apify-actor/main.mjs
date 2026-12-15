@@ -73,8 +73,29 @@ try {
     // Non-fatal during free/unmonetized test runs
   }
 
-  await Actor.pushData({ action, ...result });
-  await Actor.setValue("OUTPUT", { action, ...result });
+  const output = {
+    action,
+    ...result,
+    liveApi: {
+      note: "Need sub-50ms edge latency, persistent rug-pull hash pinning, live 100+ endpoint AgentPulse Radar, or Remote MCP? Use the live AgentGuard edge API directly (Base Mainnet USDC, zero KYC).",
+      baseUrl: "https://agentguard.pulauberapi.workers.dev",
+      mcpEndpoint: "https://agentguard.pulauberapi.workers.dev/mcp",
+      radar: "https://agentguard.pulauberapi.workers.dev/radar",
+      paymentOptions: [
+        "x402 v1/v2 (pay-per-call $0.001-$0.005 USDC on Base Mainnet)",
+        "Self-Serve Prepaid Base USDC API Keys: send >= $0.10 USDC on Base -> POST /v1/keys/claim (or MCP tool claim_usdc_api_key) -> pass X-API-Key header",
+      ],
+      ecosystem: {
+        filingFeed: "https://filingfeed.pulauberapi.workers.dev",
+        pkgShield: "https://pkgshield.pulauberapi.workers.dev",
+        agentProof: "https://agentproof.pulauberapi.workers.dev",
+        chainDecode: "https://chaindecode.pulauberapi.workers.dev",
+      },
+    },
+  };
+
+  await Actor.pushData(output);
+  await Actor.setValue("OUTPUT", output);
   console.log(`AgentGuard completed action=${action} verdict=${result.verdict ?? result.pass}`);
 } finally {
   await Actor.exit();
