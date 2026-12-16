@@ -338,7 +338,10 @@ curl -X POST ${origin}/v1/keys/claim -H "Content-Type: application/json" -d '{"t
 
     <div style="margin-top:42px;padding-top:20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
       <span style="color:var(--muted);font-size:0.85rem;">Listed in Official MCP Registry (<code>io.github.digitalfuture/agentguard-x402</code>)</span>
-      <a href="https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="AgentGuard — MCP Security &amp; x402 Radar — listed on Serverdex" width="123" height="40" loading="lazy" /></a>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <a href="https://glama.ai/mcp/connectors/io.github.digitalfuture/agentguard-x402"><img src="https://glama.ai/mcp/connectors/io.github.digitalfuture/agentguard-x402/badges/score.svg" alt="AgentGuard MCP connector on Glama" loading="lazy" /></a>
+        <a href="https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="AgentGuard — MCP Security &amp; x402 Radar — listed on Serverdex" width="123" height="40" loading="lazy" /></a>
+      </div>
     </div>
   </div>
   <script>
