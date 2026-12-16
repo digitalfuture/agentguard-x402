@@ -102,10 +102,6 @@ export function buildPaymentRequiredPayload(
         network,
         asset,
         amount,
-        maxAmountRequired: amount,
-        resource: requestUrl,
-        description: spec.description,
-        mimeType: "application/json",
         payTo,
         maxTimeoutSeconds: 60,
         extra: {
@@ -276,14 +272,32 @@ export async function enforceX402Payment(
 
   const clientVersion: 1 | 2 = decodedPayment.x402Version === 1 ? 1 : 2;
   const baseRequirements = (requiredPayload.accepts as Array<Record<string, unknown>>)[0];
-  const paymentRequirements = {
-    ...baseRequirements,
-    network: mapNetworkForVersion(String(baseRequirements.network || DEFAULT_NETWORK), clientVersion),
-  };
+  const paymentRequirements =
+    clientVersion === 1
+      ? {
+          scheme: baseRequirements.scheme,
+          network: mapNetworkForVersion(String(baseRequirements.network || DEFAULT_NETWORK), 1),
+          maxAmountRequired: String(spec.priceMicroUsdc),
+          resource: request.url,
+          description: spec.description,
+          mimeType: "application/json",
+          payTo: baseRequirements.payTo,
+          maxTimeoutSeconds: baseRequirements.maxTimeoutSeconds,
+          asset: baseRequirements.asset,
+          extra: baseRequirements.extra,
+        }
+      : {
+          scheme: baseRequirements.scheme,
+          network: mapNetworkForVersion(String(baseRequirements.network || DEFAULT_NETWORK), 2),
+          asset: baseRequirements.asset,
+          amount: String(spec.priceMicroUsdc),
+          payTo: baseRequirements.payTo,
+          maxTimeoutSeconds: baseRequirements.maxTimeoutSeconds,
+          extra: baseRequirements.extra,
+        };
 
   const verifyBody = JSON.stringify({
     x402Version: clientVersion,
-    paymentHeader,
     paymentPayload: decodedPayment,
     paymentRequirements,
   });

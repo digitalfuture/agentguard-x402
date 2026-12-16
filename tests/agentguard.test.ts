@@ -324,6 +324,7 @@ test("x402 v2 payment challenge, verify, settle, and no-charge-on-error guarante
   assert.equal(body402.x402Version, 2);
   assert.equal(body402.accepts[0].network, "eip155:8453");
   assert.equal(body402.accepts[0].amount, "2000");
+  assert.equal("maxAmountRequired" in body402.accepts[0], false);
   assert.ok(body402.extensions.bazaar);
 
   // 2. With valid PAYMENT-SIGNATURE -> verify + execute + settle -> 200 + PAYMENT-RESPONSE
@@ -655,6 +656,8 @@ test("x402 v1 compatibility, MCP _meta[x402/payment] transport, and verify_rejec
   assert.ok(mcpPaidRes.headers.get("payment-response"));
   assert.equal(capturedVerifyBody?.x402Version, 1);
   assert.equal((capturedVerifyBody?.paymentRequirements as Record<string, unknown>)?.network, "base");
+  assert.equal((capturedVerifyBody?.paymentRequirements as Record<string, unknown>)?.maxAmountRequired, "1000");
+  assert.equal("amount" in (capturedVerifyBody?.paymentRequirements as Record<string, unknown>), false);
 
   // 2. Rejected payment logs exact verifyReason slug in /health metrics
   const mockRejectFacilitator: typeof fetch = async () =>
