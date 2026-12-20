@@ -292,6 +292,11 @@ export async function handleRequest(
     return jsonResponse(buildAgentCard(url.origin, env));
   }
 
+  if (request.method === "GET" && path === "/favicon.ico") {
+    const bytes = Uint8Array.from(atob("AAABAAEAEBAAAAEAIACKAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgGAAAAH/P/YQAAAFFJREFUeNpjUNZ1+k8JZgAR3PziZGHaG2Cx9wcYk2UATDM+Q3AagK4ZlyFYDcCmAZchGAagK3z04gMY4zKE+gZQ7AWqBCJVopEqCYm+eYESDAA40KQwEmzfKgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    return withCors(new Response(bytes, { status: 200, headers: { "Content-Type": "image/x-icon", "Cache-Control": "public, max-age=86400" } }));
+  }
+
   if (request.method === "GET" && path === "/.well-known/x402.json") {
     return jsonResponse(buildX402DiscoveryJson(url.origin, env));
   }
@@ -335,6 +340,7 @@ export async function handleRequest(
         title: env.APP_NAME || "AgentGuard",
         version: env.APP_VERSION || "0.5.0",
         description: "Pre-flight MCP security scanner, x402 payment auditor, prompt-injection URL sanitizer, A2A handoff QA & live AgentPulse radar.",
+        contact: { name: "DigitalFuture", email: "contact@pulauberapi.workers.dev", url: "https://github.com/digitalfuture" },
       },
       servers: [{ url: url.origin }],
       paths,
