@@ -5,6 +5,7 @@ export interface RadarRouteQuery {
   query?: string;
   maxPriceUsd?: number;
   onlySafe?: boolean;
+  network?: string;
   limit?: number;
 }
 
@@ -12,6 +13,40 @@ export interface RadarRouteResult {
   matches: RadarEndpointRecord[];
   totalIndexed: number;
   queriedAt: string;
+}
+
+export interface RadarCompareQuery {
+  query?: string;
+  maxPriceUsd?: number;
+  onlySafe?: boolean;
+  network?: string;
+  limit?: number;
+}
+
+export interface ComparedProvider extends RadarEndpointRecord {
+  valueScore: number;
+  reputation: {
+    totalChecks: number;
+    uptimePct: number | null;
+    anomalyCount: number;
+    avgLatencyMs: number;
+  };
+}
+
+export interface RadarCompareResult {
+  query: string;
+  totalIndexed: number;
+  matchedCount: number;
+  bestOverall: ComparedProvider | null;
+  cheapestSafe: ComparedProvider | null;
+  fastestSafe: ComparedProvider | null;
+  priceStats: {
+    minUsd: number | null;
+    medianUsd: number | null;
+    maxUsd: number | null;
+  };
+  providers: ComparedProvider[];
+  comparedAt: string;
 }
 
 interface DiscoveredCandidate {
@@ -25,7 +60,7 @@ interface DiscoveredCandidate {
   source: string;
 }
 
-const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=20";
+const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=40";
 
 function parsePriceString(raw: unknown): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -48,7 +83,7 @@ export async function fetchDiscoveryCandidates(
       description: "MCP tool-poisoning, prompt-injection & SHA-256 rug-pull scanner",
       tags: ["security", "mcp", "tool-poisoning", "audit", "x402"],
       method: "POST",
-      declaredPriceUsd: 0.005,
+      declaredPriceUsd: 0.002,
       network: "eip155:8453",
       source: "self",
     },
@@ -58,7 +93,7 @@ export async function fetchDiscoveryCandidates(
       description: "Pre-flight safety, price-drain cap & reputation auditor for x402 endpoints",
       tags: ["security", "x402", "audit", "reputation"],
       method: "POST",
-      declaredPriceUsd: 0.005,
+      declaredPriceUsd: 0.002,
       network: "eip155:8453",
       source: "self",
     },
@@ -68,7 +103,48 @@ export async function fetchDiscoveryCandidates(
       description: "Prompt-injection-safe webpage fetcher & HTML-to-Markdown sanitizer",
       tags: ["security", "web", "markdown", "sanitizer", "scraping"],
       method: "POST",
-      declaredPriceUsd: 0.01,
+      declaredPriceUsd: 0.005,
+      network: "eip155:8453",
+      source: "self",
+    },
+    // Self-index companion portfolio x402 services
+    {
+      endpointUrl: "https://filingfeed.pulauberapi.workers.dev/v1/sec/filings",
+      providerName: "FilingFeed",
+      description: "Normalized SEC EDGAR filings, US-GAAP XBRL financials & US Federal Register",
+      tags: ["sec", "edgar", "filings", "finance", "xbrl", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.002,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://pkgshield.pulauberapi.workers.dev/v1/pkg/audit",
+      providerName: "PkgShield",
+      description: "npm/PyPI supply-chain CVE, OSV malware, typosquatting & license auditor",
+      tags: ["security", "npm", "pypi", "cve", "osv", "supply-chain", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.002,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://agentproof.pulauberapi.workers.dev/v1/attest/url",
+      providerName: "AgentProof",
+      description: "Ed25519 Web Attestation, A2A JSON Notary & Signed URL Diff Oracle",
+      tags: ["attestation", "ed25519", "notary", "proof", "audit", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.003,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://chaindecode.pulauberapi.workers.dev/v1/audit/tx",
+      providerName: "ChainDecode",
+      description: "EVM/Base calldata, ABI & pre-flight transaction risk auditor",
+      tags: ["evm", "base", "calldata", "security", "crypto", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.003,
       network: "eip155:8453",
       source: "self",
     },
@@ -96,7 +172,7 @@ export async function fetchDiscoveryCandidates(
       const seen = new Set<string>(candidates.map((c) => c.endpointUrl));
 
       for (const item of items) {
-        if (candidates.length >= 12) break;
+        if (candidates.length >= 24) break;
         const rawUrl = typeof item.resource === "string" ? item.resource : "";
         if (!rawUrl || !rawUrl.startsWith("https://") || seen.has(rawUrl)) continue;
         seen.add(rawUrl);
@@ -143,7 +219,7 @@ export async function runRadarCrawl(
   store: GuardStore,
   selfOrigin: string,
   fetchFn: typeof fetch = fetch,
-  maxAudit = 10
+  maxAudit = 16
 ): Promise<{ audited: number; healthy: number }> {
   const candidates = await fetchDiscoveryCandidates(selfOrigin, fetchFn);
   let audited = 0;
@@ -216,7 +292,7 @@ export async function routeSafeX402Endpoints(
   input: RadarRouteQuery,
   store: GuardStore
 ): Promise<RadarRouteResult> {
-  const all = await store.listRadarEndpoints(100);
+  const all = await store.listRadarEndpoints(300);
   const queryTerms = (input.query ?? "")
     .toLowerCase()
     .split(/\s+/)
@@ -224,12 +300,14 @@ export async function routeSafeX402Endpoints(
     .filter((t) => t.length >= 2);
   const maxPrice = input.maxPriceUsd ?? 1.0;
   const onlySafe = input.onlySafe ?? true;
+  const networkFilter = input.network?.trim().toLowerCase() || "";
   const limit = Math.min(Math.max(input.limit ?? 5, 1), 25);
 
   const scored = all
     .filter((ep) => {
       if (onlySafe && (ep.riskScore >= 40 || !ep.isX402)) return false;
       if (ep.priceUsd !== null && ep.priceUsd > maxPrice) return false;
+      if (networkFilter && !ep.network.toLowerCase().includes(networkFilter)) return false;
       return true;
     })
     .map((ep) => {
@@ -256,5 +334,145 @@ export async function routeSafeX402Endpoints(
     matches: scored,
     totalIndexed: all.length,
     queriedAt: new Date().toISOString(),
+  };
+}
+
+function medianOf(nums: number[]): number | null {
+  if (nums.length === 0) return null;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return Number(sorted[mid].toFixed(6));
+  return Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(6));
+}
+
+export async function compareX402Providers(
+  input: RadarCompareQuery,
+  store: GuardStore
+): Promise<RadarCompareResult> {
+  const all = await store.listRadarEndpoints(300);
+  const rawQuery = (input.query ?? "").trim();
+  const queryTerms = rawQuery
+    .toLowerCase()
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+  const maxPrice = input.maxPriceUsd ?? 1.0;
+  const onlySafe = input.onlySafe ?? true;
+  const networkFilter = input.network?.trim().toLowerCase() || "";
+  const limit = Math.min(Math.max(input.limit ?? 10, 1), 20);
+
+  const filtered = all
+    .filter((ep) => {
+      if (onlySafe && (ep.riskScore >= 40 || !ep.isX402)) return false;
+      if (ep.priceUsd !== null && ep.priceUsd > maxPrice) return false;
+      if (networkFilter && !ep.network.toLowerCase().includes(networkFilter)) return false;
+      return true;
+    })
+    .map((ep) => {
+      if (queryTerms.length === 0) return { ep, hits: 1 };
+      const haystack = `${ep.providerName} ${ep.description} ${ep.tags.join(" ")} ${ep.endpointUrl}`.toLowerCase();
+      let hits = 0;
+      for (const term of queryTerms) {
+        if (haystack.includes(term)) hits += 1;
+      }
+      return { ep, hits };
+    })
+    .filter((x) => (queryTerms.length === 0 ? true : x.hits > 0))
+    .sort(
+      (a, b) =>
+        b.hits - a.hits ||
+        a.ep.riskScore - b.ep.riskScore ||
+        (a.ep.priceUsd ?? 999) - (b.ep.priceUsd ?? 999) ||
+        a.ep.latencyMs - b.ep.latencyMs
+    );
+
+  const matchedCount = filtered.length;
+  const topSlice = filtered.slice(0, limit).map((x) => x.ep);
+
+  const prices = topSlice
+    .map((ep) => ep.priceUsd)
+    .filter((p): p is number => typeof p === "number" && Number.isFinite(p));
+  const minPrice = prices.length ? Math.min(...prices) : null;
+  const maxPriceObserved = prices.length ? Math.max(...prices) : null;
+  const priceStats = {
+    minUsd: minPrice !== null ? Number(minPrice.toFixed(6)) : null,
+    medianUsd: medianOf(prices),
+    maxUsd: maxPriceObserved !== null ? Number(maxPriceObserved.toFixed(6)) : null,
+  };
+
+  const maxLatency = topSlice.length
+    ? Math.max(...topSlice.map((ep) => Math.max(ep.latencyMs, 1)))
+    : 1;
+  const minLatency = topSlice.length
+    ? Math.min(...topSlice.map((ep) => Math.max(ep.latencyMs, 1)))
+    : 1;
+
+  const providers: ComparedProvider[] = [];
+  for (const ep of topSlice) {
+    const rep = await store.getEndpointReputation(ep.endpointUrl);
+    const totalChecks = rep?.totalChecks ?? 0;
+    const uptimePct =
+      rep && rep.totalChecks > 0 ? Math.round((rep.healthyChecks / rep.totalChecks) * 100) : null;
+    const anomalyCount = rep?.anomalyCount ?? 0;
+    const avgLatencyMs = rep ? Math.round(rep.avgLatencyMs) : ep.latencyMs;
+
+    // Composite valueScore (0-100): safety 40, price rank 30, latency 15, uptime 15
+    const safetyComponent = Math.max(0, 1 - ep.riskScore / 100) * 40;
+    let priceComponent = 15;
+    if (ep.priceUsd !== null && minPrice !== null && maxPriceObserved !== null) {
+      priceComponent =
+        maxPriceObserved === minPrice
+          ? 30
+          : (1 - (ep.priceUsd - minPrice) / (maxPriceObserved - minPrice)) * 30;
+    }
+    const latencyComponent =
+      maxLatency === minLatency
+        ? 15
+        : (1 - (Math.max(ep.latencyMs, 1) - minLatency) / (maxLatency - minLatency)) * 15;
+    const uptimeComponent = uptimePct !== null ? (uptimePct / 100) * 15 : 12;
+    const valueScore = Math.max(
+      0,
+      Math.min(100, Math.round(safetyComponent + priceComponent + latencyComponent + uptimeComponent))
+    );
+
+    providers.push({
+      ...ep,
+      valueScore,
+      reputation: {
+        totalChecks,
+        uptimePct,
+        anomalyCount,
+        avgLatencyMs,
+      },
+    });
+  }
+
+  providers.sort(
+    (a, b) =>
+      b.valueScore - a.valueScore ||
+      a.riskScore - b.riskScore ||
+      (a.priceUsd ?? 999) - (b.priceUsd ?? 999) ||
+      a.latencyMs - b.latencyMs
+  );
+
+  const safeProviders = providers.filter((p) => p.isX402 && p.riskScore < 40);
+  const pricedSafe = safeProviders.filter((p) => p.priceUsd !== null);
+  const cheapestSafe = pricedSafe.length
+    ? [...pricedSafe].sort((a, b) => (a.priceUsd ?? 999) - (b.priceUsd ?? 999) || b.valueScore - a.valueScore)[0]
+    : null;
+  const fastestSafe = safeProviders.length
+    ? [...safeProviders].sort((a, b) => a.latencyMs - b.latencyMs || b.valueScore - a.valueScore)[0]
+    : null;
+
+  return {
+    query: rawQuery,
+    totalIndexed: all.length,
+    matchedCount,
+    bestOverall: providers[0] ?? null,
+    cheapestSafe,
+    fastestSafe,
+    priceStats,
+    providers,
+    comparedAt: new Date().toISOString(),
   };
 }

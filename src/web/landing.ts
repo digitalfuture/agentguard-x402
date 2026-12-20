@@ -7,7 +7,7 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 safety radar. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.4.0",
+    version: env.APP_VERSION || "0.5.0",
     protocols: {
       mcp: `${origin}/mcp`,
       prepaidUsdcApiKeys: {
@@ -58,6 +58,12 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
         name: "AgentPulse Safe x402 Endpoint Router",
         endpoint: `${origin}/v1/radar/route`,
         priceUsd: 0.001,
+      },
+      {
+        id: "radar-compare",
+        name: "AgentPulse x402 Provider Comparator & Value Ranking",
+        endpoint: `${origin}/v1/radar/compare`,
+        priceUsd: 0.005,
       },
     ],
   };
@@ -118,6 +124,13 @@ export function buildX402DiscoveryJson(origin: string, env: Env): Record<string,
         amount: "1000",
         description: "Find live, audited, lowest-cost x402 endpoints matching a capability query and max USD price cap.",
       },
+      {
+        url: `${origin}/v1/radar/compare`,
+        method: "POST",
+        priceUsd: "0.005",
+        amount: "5000",
+        description: "Compare audited x402 providers side-by-side by valueScore (0-100), price stats, latency, and uptime reputation.",
+      },
     ],
   };
 }
@@ -142,6 +155,7 @@ export function buildLlmsTxt(origin: string, env: Env): string {
 - POST ${origin}/v1/sanitize/url ($0.005 USDC): Fetch and sanitize a webpage (or raw HTML) into clean Markdown with hidden prompt-injections stripped.
 - POST ${origin}/v1/validate/handoff ($0.002 USDC): Validate agent-to-agent JSON payloads against JSON Schema and detect LLM stubs/placeholders/duplicates.
 - POST ${origin}/v1/radar/route ($0.001 USDC): Route to live, audited, safe x402 endpoints matching your task query and budget cap.
+- POST ${origin}/v1/radar/compare ($0.005 USDC): Side-by-side comparison of live audited x402 providers (valueScore, min/median/max priceStats, latency, uptime, bestOverall/cheapestSafe/fastestSafe).
 
 ## Embeddable Safety Badge (Free SVG)
 - GET ${origin}/badge/x402?url=<encoded_endpoint_url>
@@ -207,7 +221,7 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
   <div class="wrap">
     <a href="/">← Back to AgentGuard</a>
     <h1>AgentPulse — Live x402 Endpoint Radar</h1>
-    <p class="sub">Continuously audited public x402 endpoints checked for HTTP 402 validity, Base USDC pricing, latency, and payment safety. Programmatic routing API: <code>POST ${origin}/v1/radar/route</code> ($0.001 USDC) or free summary at <a href="/v1/radar/summary">/v1/radar/summary</a>.</p>
+    <p class="sub">Continuously audited public x402 endpoints checked for HTTP 402 validity, Base USDC pricing, latency, and payment safety. Routing API: <code>POST ${origin}/v1/radar/route</code> ($0.001 USDC), provider comparator: <code>POST ${origin}/v1/radar/compare</code> ($0.005 USDC), or free summary at <a href="/v1/radar/summary">/v1/radar/summary</a>.</p>
     <table>
       <thead>
         <tr>
@@ -228,7 +242,7 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.4.0";
+  const version = env.APP_VERSION || "0.5.0";
   const network = env.X402_NETWORK || "eip155:8453";
   const payTo = env.PAY_TO_ADDRESS || "";
   return `<!DOCTYPE html>
@@ -300,6 +314,11 @@ export function renderLandingHtml(origin: string, env: Env): string {
         <h3>POST /v1/radar/route</h3>
         <div class="price">$0.001 USDC / call</div>
         <p>AgentPulse router: finds live, audited, lowest-cost x402 endpoints matching a capability query and USD price cap.</p>
+      </div>
+      <div class="card">
+        <h3>POST /v1/radar/compare</h3>
+        <div class="price">$0.005 USDC / call</div>
+        <p>Compares live x402 providers side-by-side with valueScore (0–100), min/median/max price stats, latency, and uptime reputation.</p>
       </div>
     </div>
 

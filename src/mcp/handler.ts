@@ -4,7 +4,12 @@ import { scanMcpManifest } from "../scanners/mcp-scanner.js";
 import { auditX402Endpoint } from "../scanners/x402-auditor.js";
 import { sanitizeWebContent } from "../scanners/url-sanitizer.js";
 import { validateAgentHandoff } from "../scanners/handoff-validator.js";
-import { routeSafeX402Endpoints, type RadarRouteQuery } from "../radar/agentpulse.js";
+import {
+  compareX402Providers,
+  routeSafeX402Endpoints,
+  type RadarCompareQuery,
+  type RadarRouteQuery,
+} from "../radar/agentpulse.js";
 import {
   enforceX402Payment,
   sanitizeVerifyReason,
@@ -126,7 +131,23 @@ const MCP_TOOLS = [
         query: { type: "string", description: "Keywords describing needed capability (e.g. market data, security, scraping)" },
         maxPriceUsd: { type: "number", description: "Maximum acceptable price per call in USD (default 1.0)" },
         onlySafe: { type: "boolean", description: "Filter to audited safe x402 endpoints only (default true)" },
+        network: { type: "string", description: "Optional network filter (e.g. eip155:8453)" },
         limit: { type: "number", description: "Max results (default 5)" },
+      },
+    },
+  },
+  {
+    name: "compare_x402_providers",
+    description:
+      "Paid ($0.005 USDC via x402 or X-API-Key). Compares audited x402 providers side-by-side with valueScore (0-100), priceStats (min/median/max), latency, uptime reputation, bestOverall, cheapestSafe, and fastestSafe picks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keywords describing needed capability (e.g. security, sec, crypto)" },
+        maxPriceUsd: { type: "number", description: "Maximum acceptable price per call in USD (default 1.0)" },
+        onlySafe: { type: "boolean", description: "Filter to audited safe x402 endpoints only (default true)" },
+        network: { type: "string", description: "Optional network filter (e.g. eip155:8453)" },
+        limit: { type: "number", description: "Max providers to compare (default 10, max 20)" },
       },
     },
   },
@@ -138,6 +159,7 @@ const TOOL_PRICES_MICRO_USDC: Record<string, number> = {
   sanitize_url: 5000, // $0.005
   validate_handoff: 2000, // $0.002
   find_safe_x402_endpoint: 1000, // $0.001
+  compare_x402_providers: 5000, // $0.005
 };
 
 function rpcOk(id: string | number | null | undefined, result: unknown, extraHeaders?: Record<string, string>): Response {
@@ -183,7 +205,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.1.0",
+        version: env.APP_VERSION || "0.5.0",
       },
     });
   }
@@ -210,7 +232,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.4.0",
+                version: env.APP_VERSION || "0.5.0",
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
                 payTo: env.PAY_TO_ADDRESS || "",
@@ -220,6 +242,7 @@ export async function handleMcpRequest(
                   sanitize_url: "$0.005",
                   validate_handoff: "$0.002",
                   find_safe_x402_endpoint: "$0.001",
+                  compare_x402_providers: "$0.005",
                 },
                 prepaidApiKeys: {
                   description:
@@ -294,6 +317,8 @@ export async function handleMcpRequest(
         result = validateAgentHandoff(args as unknown as HandoffValidateInput);
       } else if (toolName === "find_safe_x402_endpoint") {
         result = await routeSafeX402Endpoints(args as unknown as RadarRouteQuery, store);
+      } else if (toolName === "compare_x402_providers") {
+        result = await compareX402Providers(args as unknown as RadarCompareQuery, store);
       }
     } catch (err) {
       await store.recordMetric(`/mcp:${toolName}`, "error");

@@ -127,7 +127,7 @@ async function uploadWorker(dbId) {
   const bindings = [
     { type: "d1", name: "DB", id: dbId },
     { type: "plain_text", name: "APP_NAME", text: "AgentGuard" },
-    { type: "plain_text", name: "APP_VERSION", text: "0.4.0" },
+    { type: "plain_text", name: "APP_VERSION", text: "0.5.0" },
     { type: "plain_text", name: "X402_NETWORK", text: fileEnv.X402_NETWORK || "eip155:8453" },
     {
       type: "plain_text",
@@ -244,6 +244,17 @@ async function main() {
   const opt = paid402Json.accepts?.[0];
   console.log(
     `LIVE_X402_CHALLENGE_STATUS=${paid402Res.status} HAS_HEADER=${Boolean(paid402Res.headers.get("payment-required"))} PAY_TO=${opt?.payTo} NET=${opt?.network} AMT=${opt?.amount}`
+  );
+
+  const cmp402Res = await fetch(`${publicUrl}/v1/radar/compare`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: "security" }),
+  });
+  const cmp402Json = await cmp402Res.json();
+  const cmpOpt = cmp402Json.accepts?.[0];
+  console.log(
+    `LIVE_COMPARE_402_STATUS=${cmp402Res.status} VER=${cmp402Json.x402Version} AMT=${cmpOpt?.amount} HAS_LEGACY=${"maxAmountRequired" in (cmpOpt || {})}`
   );
 
   // Verify mainnet facilitator reachability

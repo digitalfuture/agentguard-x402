@@ -29,7 +29,7 @@ test("Public discovery endpoints (/, /.well-known/agent.json, /llms.txt, /health
   assert.equal(cardRes.status, 200);
   const card = (await cardRes.json()) as Record<string, unknown>;
   assert.equal(card.name, "AgentGuard");
-  assert.ok(Array.isArray(card.skills) && card.skills.length === 5);
+  assert.ok(Array.isArray(card.skills) && card.skills.length === 6);
 
   const x402DiscRes = await handleRequest(
     new Request("https://guard.example/.well-known/x402.json"),
@@ -39,7 +39,7 @@ test("Public discovery endpoints (/, /.well-known/agent.json, /llms.txt, /health
   assert.equal(x402DiscRes.status, 200);
   const x402Disc = (await x402DiscRes.json()) as { x402Version: number; endpoints: unknown[] };
   assert.equal(x402Disc.x402Version, 2);
-  assert.equal(x402Disc.endpoints.length, 5);
+  assert.equal(x402Disc.endpoints.length, 6);
 
   const llmsRes = await handleRequest(new Request("https://guard.example/llms.txt"), TEST_ENV, { store });
   assert.equal(llmsRes.status, 200);
@@ -389,7 +389,7 @@ test("Remote MCP JSON-RPC 2.0 server lists tools, runs free info, and gates paid
     { store }
   );
   const listData = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
-  assert.equal(listData.result.tools.length, 7);
+  assert.equal(listData.result.tools.length, 8);
 
   const freeToolRes = await handleRequest(
     new Request("https://guard.example/mcp", {
@@ -478,8 +478,8 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   );
   assert.equal(refreshRes.status, 200);
   const refresh = (await refreshRes.json()) as { audited: number; healthy: number };
-  assert.equal(refresh.audited, 4);
-  assert.equal(refresh.healthy, 4);
+  assert.equal(refresh.audited, 8);
+  assert.equal(refresh.healthy, 8);
 
   // Check /radar HTML and /v1/radar/summary
   const radarPage = await handleRequest(new Request("https://guard.example/radar"), freeEnv, { store });
@@ -497,7 +497,7 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
     { store }
   );
   const routed = (await routeRes.json()) as { matches: Array<{ providerName: string; priceUsd: number }> };
-  assert.equal(routed.matches.length, 1);
+  assert.ok(routed.matches.length >= 1);
   assert.equal(routed.matches[0].providerName, "MockFinance");
   assert.equal(routed.matches[0].priceUsd, 0.003);
 
@@ -687,4 +687,89 @@ test("x402 v1 compatibility, MCP _meta[x402/payment] transport, and verify_rejec
       (m) => m.route === "/v1/scan/mcp:verify_rejected:insufficient_funds" && m.errors === 1
     )
   );
+});
+
+test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v2 402 + ranked comparison)", async () => {
+  const store = new MemoryGuardStore();
+
+  // 1. Pure v2 402 challenge on /v1/radar/compare ($0.005 = 5000 micro-USDC, NO maxAmountRequired)
+  const challengeRes = await handleRequest(
+    new Request("https://guard.example/v1/radar/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "security" }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(challengeRes.status, 402);
+  const body402 = (await challengeRes.json()) as {
+    x402Version: number;
+    accepts: Array<Record<string, unknown>>;
+  };
+  assert.equal(body402.x402Version, 2);
+  assert.equal(body402.accepts[0].amount, "5000");
+  assert.equal("maxAmountRequired" in body402.accepts[0], false);
+
+  // 2. Seed radar via crawl with offline payai mock (7 self-indexed portfolio services)
+  const freeEnv: Env = { ...TEST_ENV, X402_ENABLED: "false" };
+  const mockOffline: typeof fetch = async () => new Response("{}", { status: 200 });
+  const refreshRes = await handleRequest(
+    new Request("https://guard.example/admin/radar/refresh", { method: "POST" }),
+    freeEnv,
+    { store, fetchFn: mockOffline }
+  );
+  assert.equal(refreshRes.status, 200);
+
+  // 3. Compare security providers via REST
+  const cmpRes = await handleRequest(
+    new Request("https://guard.example/v1/radar/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "security", maxPriceUsd: 0.01 }),
+    }),
+    freeEnv,
+    { store }
+  );
+  assert.equal(cmpRes.status, 200);
+  const cmp = (await cmpRes.json()) as {
+    totalIndexed: number;
+    matchedCount: number;
+    bestOverall: { providerName: string; valueScore: number } | null;
+    cheapestSafe: { priceUsd: number } | null;
+    fastestSafe: { latencyMs: number } | null;
+    priceStats: { minUsd: number | null; medianUsd: number | null; maxUsd: number | null };
+    providers: Array<{ providerName: string; valueScore: number; reputation: { totalChecks: number } }>;
+  };
+  assert.equal(cmp.totalIndexed, 7);
+  assert.ok(cmp.matchedCount >= 4);
+  assert.ok(cmp.bestOverall && cmp.bestOverall.valueScore >= 70);
+  assert.ok(cmp.cheapestSafe && cmp.cheapestSafe.priceUsd === 0.002);
+  assert.ok(cmp.fastestSafe);
+  assert.equal(cmp.priceStats.minUsd, 0.002);
+  assert.ok(cmp.priceStats.maxUsd !== null && cmp.priceStats.maxUsd >= 0.003);
+
+  // 4. Compare via MCP tool compare_x402_providers
+  const mcpCmpRes = await handleRequest(
+    new Request("https://guard.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 42,
+        method: "tools/call",
+        params: {
+          name: "compare_x402_providers",
+          arguments: { query: "sec edgar", limit: 3 },
+        },
+      }),
+    }),
+    freeEnv,
+    { store }
+  );
+  assert.equal(mcpCmpRes.status, 200);
+  const mcpJson = (await mcpCmpRes.json()) as { result: { content: Array<{ text: string }> } };
+  const parsed = JSON.parse(mcpJson.result.content[0].text) as { providers: Array<{ providerName: string }> };
+  assert.ok(parsed.providers.length >= 1);
+  assert.equal(parsed.providers[0].providerName, "FilingFeed");
 });

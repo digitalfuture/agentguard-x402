@@ -11,8 +11,10 @@ import { auditX402Endpoint } from "./scanners/x402-auditor.js";
 import { sanitizeWebContent } from "./scanners/url-sanitizer.js";
 import { validateAgentHandoff } from "./scanners/handoff-validator.js";
 import {
+  compareX402Providers,
   routeSafeX402Endpoints,
   runRadarCrawl,
+  type RadarCompareQuery,
   type RadarRouteQuery,
 } from "./radar/agentpulse.js";
 import {
@@ -163,12 +165,40 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
         query: { type: "string" },
         maxPriceUsd: { type: "number" },
         onlySafe: { type: "boolean" },
+        network: { type: "string" },
         limit: { type: "number" },
       },
     },
     outputExample: {
       matches: [],
       totalIndexed: 50,
+    },
+  },
+  "/v1/radar/compare": {
+    path: "/v1/radar/compare",
+    method: "POST",
+    priceMicroUsdc: 5000,
+    description:
+      "AgentPulse provider comparator: side-by-side ranking of live audited x402 providers by safety, price stats (min/median/max), latency, uptime reputation, and valueScore (0-100).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        maxPriceUsd: { type: "number" },
+        onlySafe: { type: "boolean" },
+        network: { type: "string" },
+        limit: { type: "number" },
+      },
+    },
+    outputExample: {
+      query: "security",
+      totalIndexed: 212,
+      matchedCount: 5,
+      bestOverall: null,
+      cheapestSafe: null,
+      fastestSafe: null,
+      priceStats: { minUsd: 0.001, medianUsd: 0.002, maxUsd: 0.005 },
+      providers: [],
     },
   },
 };
@@ -203,7 +233,7 @@ export async function handleRequest(
   }
 
   if (request.method === "GET" && path === "/radar") {
-    const endpoints = await store.listRadarEndpoints(250);
+    const endpoints = await store.listRadarEndpoints(300);
     return withCors(
       new Response(renderRadarHtml(url.origin, endpoints), {
         status: 200,
@@ -214,7 +244,7 @@ export async function handleRequest(
 
   if (request.method === "GET" && path === "/badge/x402") {
     const target = url.searchParams.get("url") || "";
-    const endpoints = await store.listRadarEndpoints(250);
+    const endpoints = await store.listRadarEndpoints(300);
     const found = endpoints.find((e) => e.endpointUrl === target || e.endpointUrl.startsWith(target));
     const label = "AgentGuard x402";
     const status = found
@@ -240,7 +270,7 @@ export async function handleRequest(
   }
 
   if (request.method === "GET" && path === "/v1/radar/summary") {
-    const endpoints = await store.listRadarEndpoints(250);
+    const endpoints = await store.listRadarEndpoints(300);
     await store.recordMetric("/v1/radar/summary", "free");
     return jsonResponse({
       totalIndexed: endpoints.length,
@@ -277,11 +307,11 @@ export async function handleRequest(
 
   if (request.method === "GET" && path === "/health") {
     const metrics = await store.getMetricsSummary();
-    const radar = await store.listRadarEndpoints(250);
+    const radar = await store.listRadarEndpoints(300);
     return jsonResponse({
       status: "ok",
       name: env.APP_NAME || "AgentGuard",
-      version: env.APP_VERSION || "0.4.0",
+      version: env.APP_VERSION || "0.5.0",
       x402Enabled: env.X402_ENABLED !== "false",
       network: env.X402_NETWORK || "eip155:8453",
       storage: env.DB ? "d1" : "memory",
@@ -339,7 +369,7 @@ export async function handleRequest(
     if (!authorized) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
-    const summary = await runRadarCrawl(store, url.origin, fetchFn, 10);
+    const summary = await runRadarCrawl(store, url.origin, fetchFn, 16);
     return jsonResponse({ status: "ok", ...summary });
   }
 
@@ -417,6 +447,8 @@ export async function handleRequest(
         result = validateAgentHandoff(rawBody as unknown as HandoffValidateInput);
       } else if (path === "/v1/radar/route") {
         result = await routeSafeX402Endpoints(rawBody as unknown as RadarRouteQuery, store);
+      } else if (path === "/v1/radar/compare") {
+        result = await compareX402Providers(rawBody as unknown as RadarCompareQuery, store);
       }
     } catch (err) {
       await store.recordMetric(path, "error");
@@ -453,6 +485,6 @@ export default {
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const store = getStore(env.DB);
-    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 10);
+    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 16);
   },
 };
