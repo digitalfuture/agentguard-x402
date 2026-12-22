@@ -3,7 +3,7 @@
   "name": "io.github.digitalfuture/agentguard-x402",
   "title": "AgentGuard — MCP Security & x402 Radar",
   "description": "MCP tool-poisoning & rug-pull scanner, x402 payment auditor, URL sanitizer & live x402 radar.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "repository": {
     "url": "https://github.com/digitalfuture/agentguard-x402",
     "source": "github"

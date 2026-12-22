@@ -205,7 +205,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.5.0",
+        version: env.APP_VERSION || "0.6.0",
       },
     });
   }
@@ -232,10 +232,11 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.5.0",
+                version: env.APP_VERSION || "0.6.0",
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
                 payTo: env.PAY_TO_ADDRESS || "",
+                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "official-mcp-registry", "serverdex"],
                 paidTools: {
                   scan_mcp_manifest: "$0.002",
                   audit_x402_endpoint: "$0.002",

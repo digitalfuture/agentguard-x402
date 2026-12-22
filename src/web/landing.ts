@@ -7,7 +7,7 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 safety radar. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.5.0",
+    version: env.APP_VERSION || "0.6.0",
     protocols: {
       mcp: `${origin}/mcp`,
       prepaidUsdcApiKeys: {
@@ -242,7 +242,7 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.5.0";
+  const version = env.APP_VERSION || "0.6.0";
   const network = env.X402_NETWORK || "eip155:8453";
   const payTo = env.PAY_TO_ADDRESS || "";
   return `<!DOCTYPE html>
@@ -356,7 +356,7 @@ curl -X POST ${origin}/v1/keys/claim -H "Content-Type: application/json" -d '{"t
     <pre id="out"></pre>
 
     <div style="margin-top:42px;padding-top:20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-      <span style="color:var(--muted);font-size:0.85rem;">Listed in Official MCP Registry (<code>io.github.digitalfuture/agentguard-x402</code>)</span>
+      <span style="color:var(--muted);font-size:0.85rem;">Verified on <a href="https://www.x402scan.com" style="color:var(--accent)">x402scan</a> · <a href="https://paidbybots.com/?search=pulauberapi" style="color:var(--accent)">paidbybots</a> · Official MCP Registry (<code>io.github.digitalfuture/agentguard-x402</code>)</span>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <a href="https://glama.ai/mcp/connectors/io.github.digitalfuture/agentguard-x402"><img src="https://glama.ai/mcp/connectors/io.github.digitalfuture/agentguard-x402/badges/score.svg" alt="AgentGuard MCP connector on Glama" loading="lazy" /></a>
         <a href="https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="AgentGuard — MCP Security &amp; x402 Radar — listed on Serverdex" width="123" height="40" loading="lazy" /></a>

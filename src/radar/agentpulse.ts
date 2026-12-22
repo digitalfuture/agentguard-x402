@@ -60,7 +60,7 @@ interface DiscoveredCandidate {
   source: string;
 }
 
-const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=40";
+const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=80";
 
 function parsePriceString(raw: unknown): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -148,6 +148,26 @@ export async function fetchDiscoveryCandidates(
       network: "eip155:8453",
       source: "self",
     },
+    {
+      endpointUrl: "https://scrubfix.pulauberapi.workers.dev/v1/scrub/pii",
+      providerName: "ScrubFix",
+      description: "Deterministic PII/secret redactor, broken JSON repair & RFC-4180 CSV normalizer",
+      tags: ["pii", "redaction", "json", "csv", "privacy", "data-cleaning", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.001,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://finmath.pulauberapi.workers.dev/v1/fin/vat",
+      providerName: "FinMath",
+      description: "Deterministic VAT/GST/sales-tax calculator, ISO IBAN/SWIFT/LEI validator & business days",
+      tags: ["tax", "vat", "iban", "swift", "lei", "finance", "compliance", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.001,
+      network: "eip155:8453",
+      source: "self",
+    },
   ];
 
   try {
@@ -172,7 +192,7 @@ export async function fetchDiscoveryCandidates(
       const seen = new Set<string>(candidates.map((c) => c.endpointUrl));
 
       for (const item of items) {
-        if (candidates.length >= 24) break;
+        if (candidates.length >= 32) break;
         const rawUrl = typeof item.resource === "string" ? item.resource : "";
         if (!rawUrl || !rawUrl.startsWith("https://") || seen.has(rawUrl)) continue;
         seen.add(rawUrl);
@@ -219,7 +239,7 @@ export async function runRadarCrawl(
   store: GuardStore,
   selfOrigin: string,
   fetchFn: typeof fetch = fetch,
-  maxAudit = 16
+  maxAudit = 20
 ): Promise<{ audited: number; healthy: number }> {
   const candidates = await fetchDiscoveryCandidates(selfOrigin, fetchFn);
   let audited = 0;
@@ -292,7 +312,7 @@ export async function routeSafeX402Endpoints(
   input: RadarRouteQuery,
   store: GuardStore
 ): Promise<RadarRouteResult> {
-  const all = await store.listRadarEndpoints(300);
+  const all = await store.listRadarEndpoints(1000);
   const queryTerms = (input.query ?? "")
     .toLowerCase()
     .split(/\s+/)
@@ -349,7 +369,7 @@ export async function compareX402Providers(
   input: RadarCompareQuery,
   store: GuardStore
 ): Promise<RadarCompareResult> {
-  const all = await store.listRadarEndpoints(300);
+  const all = await store.listRadarEndpoints(1000);
   const rawQuery = (input.query ?? "").trim();
   const queryTerms = rawQuery
     .toLowerCase()
@@ -387,9 +407,10 @@ export async function compareX402Providers(
     );
 
   const matchedCount = filtered.length;
-  const topSlice = filtered.slice(0, limit).map((x) => x.ep);
+  const topSlice = filtered.slice(0, limit);
+  const topEndpoints = topSlice.map((x) => x.ep);
 
-  const prices = topSlice
+  const prices = topEndpoints
     .map((ep) => ep.priceUsd)
     .filter((p): p is number => typeof p === "number" && Number.isFinite(p));
   const minPrice = prices.length ? Math.min(...prices) : null;
@@ -400,15 +421,15 @@ export async function compareX402Providers(
     maxUsd: maxPriceObserved !== null ? Number(maxPriceObserved.toFixed(6)) : null,
   };
 
-  const maxLatency = topSlice.length
-    ? Math.max(...topSlice.map((ep) => Math.max(ep.latencyMs, 1)))
+  const maxLatency = topEndpoints.length
+    ? Math.max(...topEndpoints.map((ep) => Math.max(ep.latencyMs, 1)))
     : 1;
-  const minLatency = topSlice.length
-    ? Math.min(...topSlice.map((ep) => Math.max(ep.latencyMs, 1)))
+  const minLatency = topEndpoints.length
+    ? Math.min(...topEndpoints.map((ep) => Math.max(ep.latencyMs, 1)))
     : 1;
 
-  const providers: ComparedProvider[] = [];
-  for (const ep of topSlice) {
+  const providersWithHits: Array<{ ep: ComparedProvider; hits: number }> = [];
+  for (const { ep, hits } of topSlice) {
     const rep = await store.getEndpointReputation(ep.endpointUrl);
     const totalChecks = rep?.totalChecks ?? 0;
     const uptimePct =
@@ -435,25 +456,30 @@ export async function compareX402Providers(
       Math.min(100, Math.round(safetyComponent + priceComponent + latencyComponent + uptimeComponent))
     );
 
-    providers.push({
-      ...ep,
-      valueScore,
-      reputation: {
-        totalChecks,
-        uptimePct,
-        anomalyCount,
-        avgLatencyMs,
+    providersWithHits.push({
+      hits,
+      ep: {
+        ...ep,
+        valueScore,
+        reputation: {
+          totalChecks,
+          uptimePct,
+          anomalyCount,
+          avgLatencyMs,
+        },
       },
     });
   }
 
-  providers.sort(
+  providersWithHits.sort(
     (a, b) =>
-      b.valueScore - a.valueScore ||
-      a.riskScore - b.riskScore ||
-      (a.priceUsd ?? 999) - (b.priceUsd ?? 999) ||
-      a.latencyMs - b.latencyMs
+      b.hits - a.hits ||
+      b.ep.valueScore - a.ep.valueScore ||
+      a.ep.riskScore - b.ep.riskScore ||
+      (a.ep.priceUsd ?? 999) - (b.ep.priceUsd ?? 999) ||
+      a.ep.latencyMs - b.ep.latencyMs
   );
+  const providers = providersWithHits.map((x) => x.ep);
 
   const safeProviders = providers.filter((p) => p.isX402 && p.riskScore < 40);
   const pricedSafe = safeProviders.filter((p) => p.priceUsd !== null);
