@@ -798,3 +798,92 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   const vatData = (await vatRes.json()) as { matches: Array<{ providerName: string }> };
   assert.equal(vatData.matches[0]?.providerName, "FinMath");
 });
+
+test("Polar.sh DF_LIVE_ key provisions $5 once, caches in store, debits balance, and rejects revoked/unknown keys", async () => {
+  const store = new MemoryGuardStore();
+  let polarCalls = 0;
+
+  const mockPolarFetch: typeof fetch = async (input, init) => {
+    const u = String(input);
+    if (u.includes("api.polar.sh/v1/customer-portal/license-keys/validate")) {
+      polarCalls += 1;
+      const body = JSON.parse(String(init?.body || "{}")) as { key?: string; organization_id?: string };
+      assert.equal(body.organization_id, "7b94deb2-f8f5-4248-a1f7-4692422053f1");
+      if (body.key === "DF_LIVE_-TEST-STARTER") {
+        return new Response(
+          JSON.stringify({
+            id: "lk_starter_1",
+            customer_id: "cust_1",
+            benefit_id: "264ca6aa-96c5-4e1b-8a08-b2554665327d",
+            display_key: "DF_LIVE_-****-STARTER",
+            status: "granted",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (body.key === "DF_LIVE_-REVOKED-0001") {
+        return new Response(
+          JSON.stringify({
+            id: "lk_rev_1",
+            benefit_id: "264ca6aa-96c5-4e1b-8a08-b2554665327d",
+            status: "revoked",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ error: "ResourceNotFound" }), { status: 404 });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  // 1. First call provisions $5.00 (5_000_000) via Polar validate and debits $0.002 (2000)
+  const r1 = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": "DF_LIVE_-TEST-STARTER" },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockPolarFetch }
+  );
+  assert.equal(r1.status, 200);
+  assert.equal(r1.headers.get("x-agentguard-balance-microusdc"), "4998000");
+  assert.equal(polarCalls, 1);
+
+  // 2. Second call hits cache (polarCalls stays 1!) and debits another $0.002
+  const r2 = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": "DF_LIVE_-TEST-STARTER" },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockPolarFetch }
+  );
+  assert.equal(r2.status, 200);
+  assert.equal(r2.headers.get("x-agentguard-balance-microusdc"), "4996000");
+  assert.equal(polarCalls, 1);
+
+  // 3. Revoked and unknown keys return 402 with cardCheckout.checkoutUrl
+  for (const badKey of ["DF_LIVE_-REVOKED-0001", "DF_LIVE_-UNKNOWN-9999"]) {
+    const rb = await handleRequest(
+      new Request("https://guard.example/v1/scan/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-API-Key": badKey },
+        body: JSON.stringify({ tools: [] }),
+      }),
+      TEST_ENV,
+      { store, fetchFn: mockPolarFetch }
+    );
+    assert.equal(rb.status, 402);
+    const bj = (await rb.json()) as {
+      alternativePayment: { cardCheckout: { checkoutUrl: string } };
+      accepts: Array<Record<string, unknown>>;
+    };
+    assert.equal(
+      bj.alternativePayment.cardCheckout.checkoutUrl,
+      "https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6"
+    );
+    assert.equal("maxAmountRequired" in bj.accepts[0], false);
+  }
+});

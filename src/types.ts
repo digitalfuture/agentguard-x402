@@ -147,6 +147,7 @@ export interface D1DatabaseLike {
 
 export interface Env {
   DB?: D1DatabaseLike;
+  BILLING_DB?: D1DatabaseLike;
   APP_NAME?: string;
   APP_VERSION?: string;
   X402_NETWORK?: string;

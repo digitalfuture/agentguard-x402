@@ -23,6 +23,7 @@ import {
   type X402RouteSpec,
 } from "./x402/middleware.js";
 import { claimUsdcApiKey, extractApiKey, lookupApiKeyBalance } from "./keys/usdc-keys.js";
+import { D1PolarBillingStore, isPolarApiKey, resolvePolarApiKey } from "./keys/polar-keys.js";
 import { handleMcpRequest } from "./mcp/handler.js";
 import {
   buildAgentCard,
@@ -388,11 +389,21 @@ export async function handleRequest(
     const apiKey = extractApiKey(request);
     if (!apiKey) {
       return jsonResponse(
-        { error: "Provide X-API-Key: ag_live_... or Authorization: Bearer ag_live_..." },
+        { error: "Provide X-API-Key: ag_live_... or DF_LIVE_-... or Authorization: Bearer ag_live_..." },
         401
       );
     }
-    const rec = await lookupApiKeyBalance(apiKey, store);
+    let rec = null;
+    if (isPolarApiKey(apiKey)) {
+      const billingStore = env.BILLING_DB ? new D1PolarBillingStore(env.BILLING_DB) : store;
+      const resolved = await resolvePolarApiKey(apiKey, billingStore, fetchFn);
+      if (!resolved.ok || !resolved.record) {
+        return jsonResponse({ error: "API key not found or inactive.", reason: resolved.reason || "api_key_invalid" }, 404);
+      }
+      rec = resolved.record;
+    } else {
+      rec = await lookupApiKeyBalance(apiKey, store);
+    }
     if (!rec) {
       return jsonResponse({ error: "API key not found" }, 404);
     }

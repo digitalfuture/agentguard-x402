@@ -1,4 +1,5 @@
 import type { Env } from "../types.js";
+import { isPolarApiKey } from "./polar-keys.js";
 import type { ApiKeyRecord, GuardStore } from "../storage/d1.js";
 
 const BASE_USDC_CONTRACT = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
@@ -29,17 +30,17 @@ export function extractApiKey(
   rpcMeta?: Record<string, unknown>
 ): string | null {
   const xApiKey = request.headers.get("x-api-key")?.trim();
-  if (xApiKey && xApiKey.startsWith("ag_live_")) return xApiKey;
+  if (xApiKey && (xApiKey.startsWith("ag_live_") || isPolarApiKey(xApiKey))) return xApiKey;
 
   const auth = request.headers.get("authorization")?.trim();
   if (auth && /^bearer\s+/i.test(auth)) {
     const token = auth.replace(/^bearer\s+/i, "").trim();
-    if (token.startsWith("ag_live_")) return token;
+    if (token.startsWith("ag_live_") || isPolarApiKey(token)) return token;
   }
 
   if (rpcMeta && typeof rpcMeta === "object") {
     const metaKey = rpcMeta["x-api-key"] ?? rpcMeta["apiKey"] ?? rpcMeta["agentguard/apiKey"];
-    if (typeof metaKey === "string" && metaKey.trim().startsWith("ag_live_")) {
+    if (typeof metaKey === "string" && (metaKey.trim().startsWith("ag_live_") || isPolarApiKey(metaKey.trim()))) {
       return metaKey.trim();
     }
   }
