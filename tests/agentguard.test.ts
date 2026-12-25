@@ -990,7 +990,7 @@ test("Hybrid ML classifier matches Colab Python probabilities (<1e-4) and catche
   assert.notEqual(subtleData.verdict, "safe");
   assert.ok(subtleData.riskScore >= 25);
   assert.ok(subtleData.findings.some((f) => f.id === "MCP-ML-001"));
-  assert.ok(subtleData.mlAnalysis.maxProbability >= 0.75);
+  assert.ok(subtleData.mlAnalysis.maxProbability >= 0.79);
 
   // 3. Tricky benign security scanner description stays SAFE
   const benignRes = await handleRequest(
@@ -1017,14 +1017,15 @@ test("Hybrid ML classifier matches Colab Python probabilities (<1e-4) and catche
   const bHtml = await handleRequest(new Request("https://guard.example/benchmark"), freeEnv, { store });
   assert.equal(bHtml.status, 200);
   const htmlText = await bHtml.text();
-  assert.ok(htmlText.includes("0.8969"));
+  assert.ok(htmlText.includes("0.9436"));
   assert.ok(htmlText.includes("buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6"));
 
   const bJson = await handleRequest(new Request("https://guard.example/benchmark.json"), freeEnv, { store });
   assert.equal(bJson.status, 200);
-  const bj = (await bJson.json()) as { modelVersion: string; metrics: { hybrid: { f1: number } } };
-  assert.equal(bj.modelVersion, "agentguard-ml-v1.0");
-  assert.equal(bj.metrics.hybrid.f1, 0.8969);
+  const bj = (await bJson.json()) as { modelVersion: string; metrics: { hybrid: { f1: number }; studentRocAuc: number } };
+  assert.equal(bj.modelVersion, "agentguard-ml-v1.1");
+  assert.equal(bj.metrics.hybrid.f1, 0.9436);
+  assert.equal(bj.metrics.studentRocAuc, 0.9897);
 
   // 5. Public /report and /report.json endpoints
   const rHtml = await handleRequest(new Request("https://guard.example/report"), freeEnv, { store });

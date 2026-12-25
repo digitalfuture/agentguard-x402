@@ -8,7 +8,7 @@
 - **⚡ Dual-Rail `x402` USDC (Pay-Per-Call, Zero API Key):**
   - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
   - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
-- **Hybrid ML Benchmark (Tesla T4, F1 `0.8969` vs `0.1705` rules-only):** https://agentguard.pulauberapi.workers.dev/benchmark
+- **Hybrid ML Benchmark (`v0.7.1`, Tesla T4, F1 `0.9436`, ROC-AUC `0.9897` vs `0.1681` rules-only):** https://agentguard.pulauberapi.workers.dev/benchmark
 - **Live x402 Ecosystem Report (397+ endpoints):** https://agentguard.pulauberapi.workers.dev/report
 - **Apify Store (`$0.005`/check):** https://apify.com/digitalfuture/agentguard-mcp-security
 - **Agensi Skill (`$9` / Bundle `$15`):** https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor

@@ -77,12 +77,16 @@ try {
     action,
     ...result,
     liveApi: {
-      note: "Need sub-50ms edge latency, persistent rug-pull hash pinning, live 100+ endpoint AgentPulse Radar, or Remote MCP? Use the live AgentGuard edge API directly (Base Mainnet USDC, zero KYC).",
+      note: "Need sub-50ms edge latency, persistent rug-pull hash pinning, live 390+ endpoint AgentPulse Radar, Hybrid ML v0.7.1 (agentguard-ml-v1.1, F1 0.9436), or Remote MCP? Use the live AgentGuard edge API directly (Card/Apple Pay via Polar.sh or Base/Solana USDC).",
       baseUrl: "https://agentguard.pulauberapi.workers.dev",
       mcpEndpoint: "https://agentguard.pulauberapi.workers.dev/mcp",
       radar: "https://agentguard.pulauberapi.workers.dev/radar",
+      benchmark: "https://agentguard.pulauberapi.workers.dev/benchmark",
+      report: "https://agentguard.pulauberapi.workers.dev/report",
+      cardCheckout: "https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6",
       paymentOptions: [
-        "x402 v1/v2 (pay-per-call $0.001-$0.005 USDC on Base Mainnet)",
+        "Card / Apple Pay via Polar.sh ($5 / $10 / $20 prepaid DF_LIVE_ key valid across all 8 DigitalFuture services)",
+        "x402 v1/v2 Dual-Rail Pay-Per-Call ($0.001-$0.005 USDC on Base Mainnet eip155:8453 & Solana Mainnet solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp)",
         "Self-Serve Prepaid Base USDC API Keys: send >= $0.10 USDC on Base -> POST /v1/keys/claim (or MCP tool claim_usdc_api_key) -> pass X-API-Key header",
       ],
       ecosystem: {
@@ -90,6 +94,9 @@ try {
         pkgShield: "https://pkgshield.pulauberapi.workers.dev",
         agentProof: "https://agentproof.pulauberapi.workers.dev",
         chainDecode: "https://chaindecode.pulauberapi.workers.dev",
+        scrubFix: "https://scrubfix.pulauberapi.workers.dev",
+        finMath: "https://finmath.pulauberapi.workers.dev",
+        agentLint: "https://agentlint.pulauberapi.workers.dev",
       },
     },
   };

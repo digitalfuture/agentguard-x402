@@ -206,7 +206,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.0",
+        version: env.APP_VERSION || "0.7.1",
       },
     });
   }
@@ -233,13 +233,13 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.0",
+                version: env.APP_VERSION || "0.7.1",
                 mlModel: {
-                  version: "agentguard-ml-v1.0",
+                  version: "agentguard-ml-v1.1",
                   benchmarkUrl: "https://agentguard.pulauberapi.workers.dev/benchmark",
-                  hybridF1: 0.8969,
-                  subtleZeroRegexRecall: 0.8077,
-                  studentRocAuc: 0.9733,
+                  hybridF1: 0.9436,
+                  subtleZeroRegexRecall: 0.6538,
+                  studentRocAuc: 0.9897,
                 },
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
