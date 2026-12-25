@@ -1,5 +1,19 @@
 # AgentGuard — Pre-Flight Security & Trust API for AI Agents (`x402` + `MCP` + `A2A`)
 
+
+<!-- QUICK_PAY_START -->
+## Quick Payment Options (Card or Crypto)
+
+- **💳 Card / Apple Pay (No crypto wallet required):** Buy a prepaid credit pack (**$5 / $10 / $20**, never expires) via [**Polar.sh Checkout**](https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6) and pass `X-API-Key: DF_LIVE_-...` across **all 8 DigitalFuture REST API & Remote MCP services**.
+- **⚡ Dual-Rail `x402` USDC (Pay-Per-Call, Zero API Key):**
+  - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
+  - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
+- **Hybrid ML Benchmark (Tesla T4, F1 `0.8969` vs `0.1705` rules-only):** https://agentguard.pulauberapi.workers.dev/benchmark
+- **Live x402 Ecosystem Report (397+ endpoints):** https://agentguard.pulauberapi.workers.dev/report
+- **Apify Store (`$0.005`/check):** https://apify.com/digitalfuture/agentguard-mcp-security
+- **Agensi Skill (`$9` / Bundle `$15`):** https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor
+<!-- QUICK_PAY_END -->
+
 [![AgentGuard — MCP Security & x402 Radar — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge)
 
 **Live Endpoint:** https://agentguard.pulauberapi.workers.dev  

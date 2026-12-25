@@ -1025,4 +1025,16 @@ test("Hybrid ML classifier matches Colab Python probabilities (<1e-4) and catche
   const bj = (await bJson.json()) as { modelVersion: string; metrics: { hybrid: { f1: number } } };
   assert.equal(bj.modelVersion, "agentguard-ml-v1.0");
   assert.equal(bj.metrics.hybrid.f1, 0.8969);
+
+  // 5. Public /report and /report.json endpoints
+  const rHtml = await handleRequest(new Request("https://guard.example/report"), freeEnv, { store });
+  assert.equal(rHtml.status, 200);
+  assert.ok((await rHtml.text()).includes("State of the x402 Ecosystem"));
+
+  const rJson = await handleRequest(new Request("https://guard.example/report.json"), freeEnv, { store });
+  assert.equal(rJson.status, 200);
+  const rj = (await rJson.json()) as { totalIndexed: number; verdictCounts: object; priceStats: object };
+  assert.equal(typeof rj.totalIndexed, "number");
+  assert.ok(rj.verdictCounts);
+  assert.ok(rj.priceStats);
 });

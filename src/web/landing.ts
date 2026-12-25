@@ -326,6 +326,170 @@ export function renderBenchmarkHtml(origin: string, radarCount: number): string 
 </html>`;
 }
 
+export function buildEcosystemReportJson(endpoints: RadarEndpointRecord[]): Record<string, unknown> {
+  const total = endpoints.length;
+  const verdictCounts = { safe: 0, caution: 0, high_risk: 0, malicious: 0 };
+  const networkCounts: Record<string, number> = {};
+  const priceBuckets = { freeOrZero: 0, upTo0001: 0, upTo001: 0, upTo01: 0, over01: 0, unknown: 0 };
+  const prices: number[] = [];
+  const latencies: number[] = [];
+
+  for (const ep of endpoints) {
+    if (ep.verdict in verdictCounts) {
+      verdictCounts[ep.verdict as keyof typeof verdictCounts] += 1;
+    }
+    const netKey = ep.network || "unknown";
+    networkCounts[netKey] = (networkCounts[netKey] ?? 0) + 1;
+
+    if (ep.priceUsd === null || !Number.isFinite(ep.priceUsd)) {
+      priceBuckets.unknown += 1;
+    } else if (ep.priceUsd <= 0) {
+      priceBuckets.freeOrZero += 1;
+    } else {
+      prices.push(ep.priceUsd);
+      if (ep.priceUsd <= 0.001) priceBuckets.upTo0001 += 1;
+      else if (ep.priceUsd <= 0.01) priceBuckets.upTo001 += 1;
+      else if (ep.priceUsd <= 0.1) priceBuckets.upTo01 += 1;
+      else priceBuckets.over01 += 1;
+    }
+    if (Number.isFinite(ep.latencyMs) && ep.latencyMs > 0) {
+      latencies.push(ep.latencyMs);
+    }
+  }
+
+  const pct = (arr: number[], q: number): number | null => {
+    if (arr.length === 0) return null;
+    const s = [...arr].sort((a, b) => a - b);
+    const idx = Math.min(s.length - 1, Math.floor(q * (s.length - 1)));
+    return s[idx];
+  };
+
+  const fastestSafe = endpoints
+    .filter((e) => e.verdict === "safe" && e.httpStatus === 402 && e.latencyMs > 0)
+    .sort((a, b) => a.latencyMs - b.latencyMs)
+    .slice(0, 10)
+    .map((e) => ({
+      providerName: e.providerName,
+      endpointUrl: e.endpointUrl,
+      network: e.network,
+      priceUsd: e.priceUsd,
+      latencyMs: e.latencyMs,
+      riskScore: e.riskScore,
+    }));
+
+  return {
+    generatedAt: new Date().toISOString(),
+    totalIndexed: total,
+    verdictCounts,
+    safePct: total > 0 ? Number(((verdictCounts.safe / total) * 100).toFixed(1)) : 0,
+    priceStats: {
+      pricedCount: prices.length,
+      medianUsd: pct(prices, 0.5),
+      p90Usd: pct(prices, 0.9),
+      buckets: priceBuckets,
+    },
+    latencyStats: {
+      measuredCount: latencies.length,
+      medianMs: pct(latencies, 0.5),
+      p95Ms: pct(latencies, 0.95),
+    },
+    networkCounts,
+    fastestSafe,
+  };
+}
+
+export function renderEcosystemReportHtml(origin: string, endpoints: RadarEndpointRecord[]): string {
+  const rep = buildEcosystemReportJson(endpoints) as {
+    totalIndexed: number;
+    safePct: number;
+    verdictCounts: { safe: number; caution: number; high_risk: number; malicious: number };
+    priceStats: { medianUsd: number | null; p90Usd: number | null; buckets: Record<string, number> };
+    latencyStats: { medianMs: number | null; p95Ms: number | null };
+    networkCounts: Record<string, number>;
+    fastestSafe: Array<{ providerName: string; endpointUrl: string; network: string; priceUsd: number | null; latencyMs: number; riskScore: number }>;
+  };
+
+  const fastestRows = rep.fastestSafe
+    .map(
+      (e) => `<tr>
+        <td><strong>${escapeHtml(e.providerName)}</strong><br/><code style="font-size:12px;color:#94a3b8">${escapeHtml(e.endpointUrl)}</code></td>
+        <td><code>${escapeHtml(e.network)}</code></td>
+        <td>${e.priceUsd !== null ? `$${e.priceUsd.toFixed(4)}` : "—"}</td>
+        <td><strong>${e.latencyMs} ms</strong></td>
+        <td style="color:#22c55e;font-weight:700">safe (${e.riskScore})</td>
+      </tr>`
+    )
+    .join("");
+
+  const netRows = Object.entries(rep.networkCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([net, count]) => `<tr><td><code>${escapeHtml(net)}</code></td><td><strong>${count}</strong></td></tr>`)
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>State of the x402 Ecosystem — Live Report (${rep.totalIndexed} Endpoints) | AgentPulse</title>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0b0f17; color: #e6edf7; line-height: 1.55; }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 36px 20px 72px; }
+    a { color: #38bdf8; text-decoration: none; }
+    h1 { margin: 10px 0 8px; }
+    .sub { color: #94a3b8; margin-bottom: 20px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+    .kpi { background: #121826; border: 1px solid #232d42; border-radius: 10px; padding: 14px 16px; }
+    .kpi .val { font-size: 1.5rem; font-weight: 800; color: #38bdf8; }
+    .kpi .lbl { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; background: #121826; border: 1px solid #232d42; border-radius: 10px; overflow: hidden; font-size: 14px; margin: 16px 0 26px; }
+    th, td { padding: 11px 14px; border-bottom: 1px solid #1e293b; text-align: left; }
+    th { background: #0f1522; color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .cta { margin: 24px 0; padding: 18px 20px; border: 1px solid #334155; border-radius: 12px; background: rgba(15, 23, 42, 0.9); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 14px; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a href="/">← Back to AgentGuard</a> · <a href="/radar">Live Radar</a> · <a href="/benchmark">ML Benchmark</a> · <a href="/report.json">report.json</a>
+    <h1>State of the x402 Ecosystem — Live Data Report</h1>
+    <p class="sub">Real-time snapshot computed across <strong>${rep.totalIndexed}</strong> live audited HTTP 402 endpoints indexed by AgentPulse Radar (refreshed every 6 hours).</p>
+    <div class="kpis">
+      <div class="kpi"><div class="val">${rep.totalIndexed}</div><div class="lbl">Audited Endpoints</div></div>
+      <div class="kpi"><div class="val" style="color:#22c55e">${rep.safePct}%</div><div class="lbl">Safe (${rep.verdictCounts.safe} / ${rep.totalIndexed})</div></div>
+      <div class="kpi"><div class="val">${rep.priceStats.medianUsd !== null ? `$${rep.priceStats.medianUsd.toFixed(4)}` : "—"}</div><div class="lbl">Median Price (p90: ${rep.priceStats.p90Usd !== null ? `$${rep.priceStats.p90Usd.toFixed(4)}` : "—"})</div></div>
+      <div class="kpi"><div class="val">${rep.latencyStats.medianMs !== null ? `${rep.latencyStats.medianMs} ms` : "—"}</div><div class="lbl">Median Latency (p95: ${rep.latencyStats.p95Ms !== null ? `${rep.latencyStats.p95Ms} ms` : "—"})</div></div>
+    </div>
+    <h2>Price Distribution</h2>
+    <table>
+      <thead><tr><th>Bucket</th><th>Endpoints</th></tr></thead>
+      <tbody>
+        <tr><td>&lt;= $0.001</td><td>${rep.priceStats.buckets.upTo0001}</td></tr>
+        <tr><td>$0.001 – $0.01</td><td>${rep.priceStats.buckets.upTo001}</td></tr>
+        <tr><td>$0.01 – $0.10</td><td>${rep.priceStats.buckets.upTo01}</td></tr>
+        <tr><td>&gt; $0.10</td><td>${rep.priceStats.buckets.over01}</td></tr>
+        <tr><td>Free / Unparsed</td><td>${rep.priceStats.buckets.freeOrZero + rep.priceStats.buckets.unknown}</td></tr>
+      </tbody>
+    </table>
+    <h2>Networks Observed</h2>
+    <table><thead><tr><th>Network (CAIP-2 / Slug)</th><th>Endpoints</th></tr></thead><tbody>${netRows}</tbody></table>
+    <h2>Top 10 Fastest Audited Safe x402 Endpoints</h2>
+    <table><thead><tr><th>Provider &amp; Endpoint</th><th>Network</th><th>Price</th><th>Latency</th><th>Verdict</th></tr></thead><tbody>${fastestRows || '<tr><td colspan="5" style="color:#94a3b8">No live 402 endpoints recorded yet.</td></tr>'}</tbody></table>
+    <div class="cta">
+      <div style="max-width:560px;">
+        <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:4px;">Building or Calling x402 APIs?</div>
+        <div style="font-size:13px;color:#94a3b8;">Check your own spec free with <a href="https://agentlint.pulauberapi.workers.dev">AgentLint</a>, or buy one prepaid API key ($5 / $10 / $20) valid across all 8 DigitalFuture APIs via Polar.sh.</div>
+      </div>
+      <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits by Card →</a>
+    </div>
+    <p class="sub">Machine-readable JSON: <code>GET ${origin}/report.json</code> · Provider comparator: <code>POST ${origin}/v1/radar/compare</code> ($0.005 USDC Base/Solana x402).</p>
+  </div>
+</body>
+</html>`;
+}
+
 export function renderLandingHtml(origin: string, env: Env): string {
   const version = env.APP_VERSION || "0.7.0";
   const network = env.X402_NETWORK || "eip155:8453";
@@ -377,6 +541,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
 
     <div class="links">
       <a href="/benchmark">ML Benchmark (v0.7.0)</a>
+      <a href="/report">x402 Ecosystem Report</a>
       <a href="/radar">Live AgentPulse Radar</a>
       <a href="/.well-known/x402.json">x402.json</a>
       <a href="/.well-known/agent.json">A2A agent.json</a>

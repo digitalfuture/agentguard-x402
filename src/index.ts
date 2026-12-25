@@ -27,9 +27,11 @@ import { D1PolarBillingStore, isPolarApiKey, resolvePolarApiKey } from "./keys/p
 import { handleMcpRequest } from "./mcp/handler.js";
 import {
   buildAgentCard,
+  buildEcosystemReportJson,
   buildLlmsTxt,
   buildX402DiscoveryJson,
   renderBenchmarkHtml,
+  renderEcosystemReportHtml,
   renderLandingHtml,
   renderRadarHtml,
 } from "./web/landing.js";
@@ -271,6 +273,23 @@ export async function handleRequest(
       radarEndpointsIndexed: endpoints.length,
       notebookUrl: "https://github.com/digitalfuture/agentguard-x402/blob/main/ml/train_agentguard_ml.ipynb",
     });
+  }
+
+  if (request.method === "GET" && path === "/report") {
+    const endpoints = await store.listRadarEndpoints(1000);
+    await store.recordMetric("/report", "free");
+    return withCors(
+      new Response(renderEcosystemReportHtml(url.origin, endpoints), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      })
+    );
+  }
+
+  if (request.method === "GET" && path === "/report.json") {
+    const endpoints = await store.listRadarEndpoints(1000);
+    await store.recordMetric("/report.json", "free");
+    return jsonResponse(buildEcosystemReportJson(endpoints));
   }
 
   if (request.method === "GET" && path === "/badge/x402") {
