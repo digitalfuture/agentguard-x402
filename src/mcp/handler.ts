@@ -247,10 +247,29 @@ export async function handleMcpRequest(
                   compare_x402_providers: "$0.005",
                 },
                 cardPaymentUrl: POLAR_CHECKOUT_URL,
+                storefronts: {
+                  "agensiSkill": {
+                    "name": "MCP, Webpage and x402 Security Auditor",
+                    "priceUsd": 9,
+                    "url": "https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor"
+                  },
+                  "agensiBundle": {
+                    "name": "Complete AI Agent Security & SEC Data Bundle",
+                    "priceUsd": 15,
+                    "savingsPct": 29,
+                    "url": "https://www.agensi.io/bundles/complete-ai-agent-security-sec-data-bundle"
+                  },
+                  "apifyActor": {
+                    "name": "AgentGuard MCP Security & x402 Auditor",
+                    "pricePerEventUsd": 0.005,
+                    "url": "https://apify.com/digitalfuture/agentguard-mcp-security"
+                  },
+                  "creatorStorefront": "https://www.agensi.io/creators/digitalfuture"
+                },
                 paymentMethods: [
                   "x402 v2 / v1 header (PAYMENT-SIGNATURE / X-PAYMENT) or MCP params._meta['x402/payment']",
                   "Prepaid Base USDC API Key (X-API-Key: ag_live_... via claim_usdc_api_key)",
-                  "Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)",
+                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)`,
                 ],
                 prepaidApiKeys: {
                   description:

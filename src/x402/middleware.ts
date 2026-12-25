@@ -131,6 +131,25 @@ export function buildPaymentRequiredPayload(
       mcpTool: "claim_usdc_api_key",
       header: "X-API-Key: ag_live_...",
       cardCheckout: buildPolarCardCheckoutInfo(),
+      storefronts: {
+        "agensiSkill": {
+          "name": "MCP, Webpage and x402 Security Auditor",
+          "priceUsd": 9,
+          "url": "https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor"
+        },
+        "agensiBundle": {
+          "name": "Complete AI Agent Security & SEC Data Bundle",
+          "priceUsd": 15,
+          "savingsPct": 29,
+          "url": "https://www.agensi.io/bundles/complete-ai-agent-security-sec-data-bundle"
+        },
+        "apifyActor": {
+          "name": "AgentGuard MCP Security & x402 Auditor",
+          "pricePerEventUsd": 0.005,
+          "url": "https://apify.com/digitalfuture/agentguard-mcp-security"
+        },
+        "creatorStorefront": "https://www.agensi.io/creators/digitalfuture"
+      },
     },
     // Top-level Bazaar discovery extension (Coinbase CDP x402 Bazaar auto-indexing)
     extensions: {
