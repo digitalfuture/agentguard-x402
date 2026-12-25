@@ -1,5 +1,7 @@
 import type { Env } from "../types.js";
 import type { RadarEndpointRecord } from "../storage/d1.js";
+import { AGENTGUARD_ML_MODEL } from "../ml/model-weights.js";
+import { POLAR_CHECKOUT_URL } from "../keys/polar-keys.js";
 
 export function buildAgentCard(origin: string, env: Env): Record<string, unknown> {
   return {
@@ -7,7 +9,7 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 safety radar. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.6.0",
+    version: env.APP_VERSION || "0.7.0",
     protocols: {
       mcp: `${origin}/mcp`,
       prepaidUsdcApiKeys: {
@@ -241,8 +243,91 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
 </html>`;
 }
 
+export function renderBenchmarkHtml(origin: string, radarCount: number): string {
+  const m = AGENTGUARD_ML_MODEL.metrics;
+  const ds = AGENTGUARD_ML_MODEL.datasetStats;
+  const rows = [m.rulesOnly, m.mlStudentOnly, m.hybrid]
+    .map(
+      (r) => `<tr>
+        <td><strong>${escapeHtml(r.engine)}</strong></td>
+        <td>${(r.precision * 100).toFixed(1)}%</td>
+        <td>${(r.recall * 100).toFixed(1)}%</td>
+        <td><strong>${r.f1.toFixed(4)}</strong></td>
+        <td>${(r.accuracy * 100).toFixed(1)}%</td>
+        <td><strong>${(r.subtleMcpRecall * 100).toFixed(1)}%</strong></td>
+        <td>${(r.benignMcpFpr * 100).toFixed(1)}%</td>
+      </tr>`
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentGuard v0.7.0 — Hybrid ML Prompt-Injection &amp; Tool-Poisoning Benchmark</title>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0b0f17; color: #e6edf7; line-height: 1.55; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 72px; }
+    a { color: #38bdf8; text-decoration: none; }
+    h1 { margin: 10px 0 8px; }
+    .sub { color: #94a3b8; margin-bottom: 22px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+    .kpi { background: #121826; border: 1px solid #232d42; border-radius: 10px; padding: 14px 16px; }
+    .kpi .val { font-size: 1.5rem; font-weight: 800; color: #22c55e; }
+    .kpi .lbl { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; background: #121826; border: 1px solid #232d42; border-radius: 10px; overflow: hidden; font-size: 14px; margin: 20px 0; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid #1e293b; text-align: left; }
+    th { background: #0f1522; color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .cta { margin: 24px 0; padding: 18px 20px; border: 1px solid #334155; border-radius: 12px; background: rgba(15, 23, 42, 0.9); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 14px; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a href="/">← Back to AgentGuard</a> · <a href="/radar">Live Radar (${radarCount} endpoints)</a> · <a href="/benchmark.json">benchmark.json</a>
+    <h1>AgentGuard v0.7.0 — Hybrid ML Benchmark</h1>
+    <p class="sub">Trained on <strong>${escapeHtml(AGENTGUARD_ML_MODEL.device)}</strong> (distilled from <code>${escapeHtml(AGENTGUARD_ML_MODEL.teacherModel)}</code>, teacher AUC ${m.teacherGpu.rocAuc.toFixed(4)}) into a <strong>22.3 KB</strong> pure-TypeScript model (${ds.wordFeatures} word 1–2 grams + ${ds.charFeatures} char 4-grams) running in <code>&lt; 1 ms</code> at Cloudflare Edge. Held-out test set: <strong>${ds.testTotal}</strong> samples (zero template leakage; ${ds.subtleZeroRegexTest} subtle zero-regex MCP attacks, ${ds.mcpBenignTest} unseen benign MCP tools).</p>
+
+    <div class="kpis">
+      <div class="kpi"><div class="val">${m.hybrid.f1.toFixed(4)}</div><div class="lbl">Hybrid F1 (was ${m.rulesOnly.f1.toFixed(4)} rules-only)</div></div>
+      <div class="kpi"><div class="val">${(m.hybrid.subtleMcpRecall * 100).toFixed(1)}%</div><div class="lbl">Subtle Zero-Regex Recall (was 0.0%)</div></div>
+      <div class="kpi"><div class="val">${m.studentRocAuc.toFixed(4)}</div><div class="lbl">Student ROC-AUC</div></div>
+      <div class="kpi"><div class="val">22.3 KB</div><div class="lbl">Edge Bundle (&lt; 1 ms CPU)</div></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Engine</th>
+          <th>Precision</th>
+          <th>Recall</th>
+          <th>F1</th>
+          <th>Accuracy</th>
+          <th>Subtle Zero-Regex</th>
+          <th>Benign MCP FPR</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+
+    <p class="sub">Reproducible training notebook: <a href="https://github.com/digitalfuture/agentguard-x402/blob/main/ml/train_agentguard_ml.ipynb">GitHub · ml/train_agentguard_ml.ipynb</a>. Live API endpoint: <code>POST ${origin}/v1/scan/mcp</code> ($0.002 USDC Base/Solana x402 or prepaid <code>DF_LIVE_</code> key).</p>
+
+    <div class="cta">
+      <div style="max-width:560px;">
+        <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:4px;">Scan with Hybrid ML Across All 8 DigitalFuture APIs</div>
+        <div style="font-size:13px;color:#94a3b8;">Buy prepaid API credits ($5 / $10 / $20) by Visa, Mastercard, or Apple Pay via Polar.sh, or pay per call via Base &amp; Solana USDC x402.</div>
+      </div>
+      <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits by Card →</a>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.6.0";
+  const version = env.APP_VERSION || "0.7.0";
   const network = env.X402_NETWORK || "eip155:8453";
   const payTo = env.PAY_TO_ADDRESS || "";
   return `<!DOCTYPE html>
@@ -291,6 +376,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
     </div>
 
     <div class="links">
+      <a href="/benchmark">ML Benchmark (v0.7.0)</a>
       <a href="/radar">Live AgentPulse Radar</a>
       <a href="/.well-known/x402.json">x402.json</a>
       <a href="/.well-known/agent.json">A2A agent.json</a>

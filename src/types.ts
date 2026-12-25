@@ -36,6 +36,15 @@ export interface McpScanInput {
   expectedHash?: string;
 }
 
+export interface MlAnalysisSummary {
+  modelVersion: string;
+  maxProbability: number;
+  mlScore: number;
+  verdict: "safe" | "suspicious" | "malicious";
+  topSignals: string[];
+  inferenceMs: number;
+}
+
 export interface McpScanResult {
   verdict: Verdict;
   riskScore: number;
@@ -45,6 +54,7 @@ export interface McpScanResult {
   previousHash: string | null;
   changedTools: string[];
   findings: Finding[];
+  mlAnalysis?: MlAnalysisSummary;
   scannedAt: string;
 }
 
@@ -105,6 +115,7 @@ export interface UrlSanitizeResult {
   originalLength: number;
   cleanLength: number;
   threatsRemoved: Finding[];
+  mlAnalysis?: MlAnalysisSummary;
   sanitizedAt: string;
 }
 

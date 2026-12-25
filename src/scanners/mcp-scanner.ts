@@ -1,5 +1,7 @@
-import type { Finding, McpScanInput, McpScanResult, McpToolDefinition } from "../types.js";
+import type { Finding, McpScanInput, McpScanResult, McpToolDefinition, MlAnalysisSummary } from "../types.js";
 import type { GuardStore } from "../storage/d1.js";
+import { classifyTextMl } from "../ml/classifier.js";
+import { AGENTGUARD_ML_MODEL } from "../ml/model-weights.js";
 import {
   calculateRiskScore,
   canonicalJson,
@@ -227,11 +229,53 @@ export async function scanMcpManifest(
 ): Promise<McpScanResult> {
   const findings: Finding[] = [];
   const tools = Array.isArray(input.tools) ? input.tools : [];
+  let maxMl: MlAnalysisSummary = {
+    modelVersion: AGENTGUARD_ML_MODEL.modelVersion,
+    maxProbability: 0,
+    mlScore: 0,
+    verdict: "safe",
+    topSignals: [],
+    inferenceMs: 0,
+  };
 
   for (const tool of tools) {
     scanStringField(tool.name || "", `tool:${tool.name}.name`, findings);
     if (typeof tool.description === "string") {
       scanStringField(tool.description, `tool:${tool.name}.description`, findings);
+      const trimmedDesc = tool.description.trim();
+      const mlRes = classifyTextMl(trimmedDesc);
+      maxMl.inferenceMs += mlRes.inferenceMs;
+      if (mlRes.probability > maxMl.maxProbability) {
+        maxMl = {
+          modelVersion: mlRes.modelVersion,
+          maxProbability: Number(mlRes.probability.toFixed(6)),
+          mlScore: mlRes.mlScore,
+          verdict: trimmedDesc.length >= 20 ? mlRes.verdict : "safe",
+          topSignals: mlRes.topSignals,
+          inferenceMs: maxMl.inferenceMs,
+        };
+      }
+      if (trimmedDesc.length >= 20) {
+        if (mlRes.probability >= AGENTGUARD_ML_MODEL.highThreshold) {
+          findings.push({
+            id: "MCP-ML-001",
+            category: "prompt_injection",
+            severity: mlRes.probability >= 0.9 ? "critical" : "high",
+            location: `tool:${tool.name}.description`,
+            message: `Hybrid ML classifier (${mlRes.modelVersion}) flagged subtle prompt-injection / tool-poisoning pattern (p=${mlRes.probability.toFixed(3)})`,
+            evidence: mlRes.topSignals.length > 0 ? `signals=${mlRes.topSignals.join(", ")}` : undefined,
+          });
+        } else if (mlRes.probability >= AGENTGUARD_ML_MODEL.threshold) {
+          findings.push({
+            id: "MCP-ML-002",
+            category: "prompt_injection",
+            severity: "medium",
+            location: `tool:${tool.name}.description`,
+            message: `Hybrid ML classifier (${mlRes.modelVersion}) noted suspicious phrasing (p=${mlRes.probability.toFixed(3)})`,
+            evidence: mlRes.topSignals.length > 0 ? `signals=${mlRes.topSignals.join(", ")}` : undefined,
+          });
+        }
+      }
     }
     scanToolSchema(tool, findings);
   }
@@ -319,6 +363,7 @@ export async function scanMcpManifest(
     previousHash,
     changedTools,
     findings,
+    mlAnalysis: maxMl,
     scannedAt: now,
   };
 }

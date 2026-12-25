@@ -29,9 +29,11 @@ import {
   buildAgentCard,
   buildLlmsTxt,
   buildX402DiscoveryJson,
+  renderBenchmarkHtml,
   renderLandingHtml,
   renderRadarHtml,
 } from "./web/landing.js";
+import { AGENTGUARD_ML_MODEL } from "./ml/model-weights.js";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -243,6 +245,34 @@ export async function handleRequest(
     );
   }
 
+  if (request.method === "GET" && path === "/benchmark") {
+    const endpoints = await store.listRadarEndpoints(1000);
+    await store.recordMetric("/benchmark", "free");
+    return withCors(
+      new Response(renderBenchmarkHtml(url.origin, endpoints.length), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      })
+    );
+  }
+
+  if (request.method === "GET" && path === "/benchmark.json") {
+    const endpoints = await store.listRadarEndpoints(1000);
+    await store.recordMetric("/benchmark.json", "free");
+    return jsonResponse({
+      modelVersion: AGENTGUARD_ML_MODEL.modelVersion,
+      teacherModel: AGENTGUARD_ML_MODEL.teacherModel,
+      trainedAt: AGENTGUARD_ML_MODEL.trainedAt,
+      device: AGENTGUARD_ML_MODEL.device,
+      threshold: AGENTGUARD_ML_MODEL.threshold,
+      highThreshold: AGENTGUARD_ML_MODEL.highThreshold,
+      datasetStats: AGENTGUARD_ML_MODEL.datasetStats,
+      metrics: AGENTGUARD_ML_MODEL.metrics,
+      radarEndpointsIndexed: endpoints.length,
+      notebookUrl: "https://github.com/digitalfuture/agentguard-x402/blob/main/ml/train_agentguard_ml.ipynb",
+    });
+  }
+
   if (request.method === "GET" && path === "/badge/x402") {
     const target = url.searchParams.get("url") || "";
     const endpoints = await store.listRadarEndpoints(1000);
@@ -339,7 +369,7 @@ export async function handleRequest(
       openapi: "3.1.0",
       info: {
         title: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.6.0",
+        version: env.APP_VERSION || "0.7.0",
         description: "Pre-flight MCP security scanner, x402 payment auditor, prompt-injection URL sanitizer, A2A handoff QA & live AgentPulse radar.",
         contact: { name: "DigitalFuture", email: "contact@pulauberapi.workers.dev", url: "https://github.com/digitalfuture" },
       },

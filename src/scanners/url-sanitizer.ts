@@ -1,4 +1,6 @@
 import type { Finding, UrlSanitizeInput, UrlSanitizeResult } from "../types.js";
+import { classifyTextMl } from "../ml/classifier.js";
+import { AGENTGUARD_ML_MODEL } from "../ml/model-weights.js";
 import {
   calculateRiskScore,
   truncateEvidence,
@@ -183,6 +185,18 @@ export async function sanitizeWebContent(
   }
 
   const cleanMarkdown = safeLines.join("\n").trim().slice(0, maxChars);
+  const mlSample = cleanMarkdown.slice(0, 2000).trim();
+  const mlRes = classifyTextMl(mlSample);
+  if (mlSample.length >= 20 && mlRes.probability >= AGENTGUARD_ML_MODEL.highThreshold) {
+    threatsRemoved.push({
+      id: "WEB-ML-001",
+      category: "prompt_injection",
+      severity: mlRes.probability >= 0.9 ? "critical" : "high",
+      location: "markdown.body",
+      message: `Hybrid ML classifier (${mlRes.modelVersion}) flagged subtle prompt-injection pattern in webpage text (p=${mlRes.probability.toFixed(3)})`,
+      evidence: mlRes.topSignals.length > 0 ? `signals=${mlRes.topSignals.join(", ")}` : undefined,
+    });
+  }
   const score = calculateRiskScore(threatsRemoved);
 
   return {
@@ -194,6 +208,14 @@ export async function sanitizeWebContent(
     originalLength,
     cleanLength: cleanMarkdown.length,
     threatsRemoved,
+    mlAnalysis: {
+      modelVersion: mlRes.modelVersion,
+      maxProbability: Number(mlRes.probability.toFixed(6)),
+      mlScore: mlRes.mlScore,
+      verdict: mlSample.length >= 20 ? mlRes.verdict : "safe",
+      topSignals: mlRes.topSignals,
+      inferenceMs: mlRes.inferenceMs,
+    },
     sanitizedAt: now,
   };
 }
