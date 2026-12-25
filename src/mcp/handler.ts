@@ -28,15 +28,18 @@ interface JsonRpcRequest {
 const MCP_TOOLS = [
   {
     name: "agentguard_info",
+    title: "AgentGuard Info & Pricing",
     description:
       "Free tool returning AgentGuard capabilities, pricing in USDC on Base (x402 or prepaid USDC API key), and supported security checks.",
     inputSchema: {
       type: "object",
       properties: {},
     },
+    annotations: { title: "AgentGuard Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "claim_usdc_api_key",
+    title: "Claim Prepaid Base USDC API Key",
     description:
       "Free tool to claim or top up a self-serve prepaid API key from a Base Mainnet USDC transfer (>= $0.10 USDC). Lets Claude/Cursor/Codex call paid tools without an x402 wallet.",
     inputSchema: {
@@ -53,9 +56,11 @@ const MCP_TOOLS = [
         },
       },
     },
+    annotations: { title: "Claim Prepaid Base USDC API Key", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: "scan_mcp_manifest",
+    title: "Scan MCP Manifest (Hybrid ML)",
     description:
       "Paid ($0.002 USDC via x402 or X-API-Key). Scans an MCP server's tool definitions for tool-poisoning, hidden prompt injections, secret exfiltration, Unicode obfuscation, and rug-pull manifest changes.",
     inputSchema: {
@@ -78,9 +83,11 @@ const MCP_TOOLS = [
         },
       },
     },
+    annotations: { title: "Scan MCP Manifest (Hybrid ML)", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "audit_x402_endpoint",
+    title: "Audit x402 Payment Endpoint",
     description:
       "Paid ($0.002 USDC via x402 or X-API-Key). Performs a pre-flight safety, price-cap, and reputation audit on an external x402 endpoint before an agent signs a payment.",
     inputSchema: {
@@ -93,9 +100,11 @@ const MCP_TOOLS = [
         checkAgentCard: { type: "boolean" },
       },
     },
+    annotations: { title: "Audit x402 Payment Endpoint", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: "sanitize_url",
+    title: "Sanitize Webpage to Safe Markdown",
     description:
       "Paid ($0.005 USDC via x402 or X-API-Key). Fetches a webpage (or cleans raw HTML), strips hidden prompt injections and invisible Unicode, and returns safe Markdown plus a threat report.",
     inputSchema: {
@@ -106,9 +115,11 @@ const MCP_TOOLS = [
         maxChars: { type: "number", description: "Max output length (default 16000)" },
       },
     },
+    annotations: { title: "Sanitize Webpage to Safe Markdown", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: "validate_handoff",
+    title: "Validate Multi-Agent JSON Handoff",
     description:
       "Paid ($0.002 USDC via x402 or X-API-Key). Validates structured JSON output passed between agents against JSON Schema and detects LLM placeholders/duplicates.",
     inputSchema: {
@@ -121,9 +132,11 @@ const MCP_TOOLS = [
         checkDuplicateItems: { type: "boolean" },
       },
     },
+    annotations: { title: "Validate Multi-Agent JSON Handoff", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "find_safe_x402_endpoint",
+    title: "Find Safe x402 Endpoints",
     description:
       "Paid ($0.001 USDC via x402 or X-API-Key). Queries AgentPulse live radar to find verified, safe, lowest-cost x402 endpoints matching a task query and max USD price cap.",
     inputSchema: {
@@ -136,9 +149,11 @@ const MCP_TOOLS = [
         limit: { type: "number", description: "Max results (default 5)" },
       },
     },
+    annotations: { title: "Find Safe x402 Endpoints", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "compare_x402_providers",
+    title: "Compare Audited x402 Providers",
     description:
       "Paid ($0.005 USDC via x402 or X-API-Key). Compares audited x402 providers side-by-side with valueScore (0-100), priceStats (min/median/max), latency, uptime reputation, bestOverall, cheapestSafe, and fastestSafe picks.",
     inputSchema: {
@@ -151,6 +166,7 @@ const MCP_TOOLS = [
         limit: { type: "number", description: "Max providers to compare (default 10, max 20)" },
       },
     },
+    annotations: { title: "Compare Audited x402 Providers", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
