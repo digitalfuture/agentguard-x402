@@ -887,3 +887,62 @@ test("Polar.sh DF_LIVE_ key provisions $5 once, caches in store, debits balance,
     assert.equal("maxAmountRequired" in bj.accepts[0], false);
   }
 });
+
+test("Dual-rail x402 offers Base + Solana Mainnet USDC and routes Solana v2 verify/settle to PayAI", async () => {
+  const store = new MemoryGuardStore();
+  const c402 = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tools: [] }),
+    }),
+    TEST_ENV,
+    { store }
+  );
+  assert.equal(c402.status, 402);
+  const cj = (await c402.json()) as { accepts: Array<Record<string, unknown>> };
+  assert.equal(cj.accepts.length, 2);
+  assert.equal(cj.accepts[0].network, "eip155:8453");
+  assert.equal("maxAmountRequired" in cj.accepts[0], false);
+  assert.equal(cj.accepts[1].network, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
+  assert.equal(cj.accepts[1].asset, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+  assert.equal(cj.accepts[1].payTo, "5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy");
+  assert.equal((cj.accepts[1].extra as { feePayer: string }).feePayer, "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww");
+  assert.equal("maxAmountRequired" in cj.accepts[1], false);
+
+  const seenReqs: Array<Record<string, unknown>> = [];
+  const mockSolFacilitator: typeof fetch = async (input, init) => {
+    const u = String(input);
+    const body = JSON.parse(String(init?.body || "{}")) as { paymentRequirements: Record<string, unknown> };
+    seenReqs.push(body.paymentRequirements);
+    if (u.endsWith("/verify")) return new Response(JSON.stringify({ isValid: true, payer: "SoL123" }), { status: 200 });
+    if (u.endsWith("/settle")) return new Response(JSON.stringify({ success: true, transaction: "sol_tx_1" }), { status: 200 });
+    throw new Error(`Unexpected URL: ${u}`);
+  };
+
+  const solSig = Buffer.from(
+    JSON.stringify({
+      x402Version: 2,
+      accepted: {
+        scheme: "exact",
+        network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      },
+      payload: { transaction: "BASE64TX" },
+    })
+  ).toString("base64");
+
+  const paidRes = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": solSig },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    TEST_ENV,
+    { store, fetchFn: mockSolFacilitator }
+  );
+  assert.equal(paidRes.status, 200);
+  assert.equal(seenReqs.length, 2);
+  assert.equal(seenReqs[0].network, "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp");
+  assert.equal(seenReqs[0].payTo, "5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy");
+  assert.equal((seenReqs[0].extra as { feePayer: string }).feePayer, "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww");
+});
