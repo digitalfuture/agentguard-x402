@@ -388,7 +388,7 @@ export async function handleRequest(
       openapi: "3.1.0",
       info: {
         title: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.1",
+        version: env.APP_VERSION || "0.7.2",
         description: "Pre-flight MCP security scanner, x402 payment auditor, prompt-injection URL sanitizer, A2A handoff QA & live AgentPulse radar.",
         contact: { name: "DigitalFuture", email: "contact@pulauberapi.workers.dev", url: "https://github.com/digitalfuture" },
       },
@@ -412,7 +412,7 @@ export async function handleRequest(
     return jsonResponse({
       status: "ok",
       name: env.APP_NAME || "AgentGuard",
-      version: env.APP_VERSION || "0.7.1",
+      version: env.APP_VERSION || "0.7.2",
       x402Enabled: env.X402_ENABLED !== "false",
       network: env.X402_NETWORK || "eip155:8453",
       storage: env.DB ? "d1" : "memory",
@@ -480,7 +480,7 @@ export async function handleRequest(
     if (!authorized) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
-    const summary = await runRadarCrawl(store, url.origin, fetchFn, 20);
+    const summary = await runRadarCrawl(store, url.origin, fetchFn, 25);
     return jsonResponse({ status: "ok", ...summary });
   }
 
@@ -596,6 +596,6 @@ export default {
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const store = getStore(env.DB);
-    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 20);
+    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 25);
   },
 };

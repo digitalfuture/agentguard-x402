@@ -478,8 +478,8 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   );
   assert.equal(refreshRes.status, 200);
   const refresh = (await refreshRes.json()) as { audited: number; healthy: number };
-  assert.equal(refresh.audited, 10);
-  assert.equal(refresh.healthy, 10);
+  assert.equal(refresh.audited, 11);
+  assert.equal(refresh.healthy, 11);
 
   // Check /radar HTML and /v1/radar/summary
   const radarPage = await handleRequest(new Request("https://guard.example/radar"), freeEnv, { store });
@@ -741,7 +741,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
     priceStats: { minUsd: number | null; medianUsd: number | null; maxUsd: number | null };
     providers: Array<{ providerName: string; valueScore: number; reputation: { totalChecks: number } }>;
   };
-  assert.equal(cmp.totalIndexed, 9);
+  assert.equal(cmp.totalIndexed, 10);
   assert.ok(cmp.matchedCount >= 4);
   assert.ok(cmp.bestOverall && cmp.bestOverall.valueScore >= 70);
   assert.ok(cmp.cheapestSafe && cmp.cheapestSafe.priceUsd === 0.002);
@@ -797,6 +797,30 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   );
   const vatData = (await vatRes.json()) as { matches: Array<{ providerName: string }> };
   assert.equal(vatData.matches[0]?.providerName, "FinMath");
+
+  // 6. Verify AgentLint (#8/8) self-indexing + recommendedActions upsell in route response
+  const lintRes = await handleRequest(
+    new Request("https://guard.example/v1/radar/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "x402 linter openapi", maxPriceUsd: 0.01 }),
+    }),
+    freeEnv,
+    { store }
+  );
+  const lintData = (await lintRes.json()) as {
+    matches: Array<{ providerName: string }>;
+    recommendedActions: {
+      compareProviders: { tool: string };
+      cardCredits: { checkoutUrl: string };
+    };
+  };
+  assert.equal(lintData.matches[0]?.providerName, "AgentLint");
+  assert.equal(lintData.recommendedActions.compareProviders.tool, "compare_x402_providers");
+  assert.equal(
+    lintData.recommendedActions.cardCredits.checkoutUrl,
+    "https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6"
+  );
 });
 
 test("Polar.sh DF_LIVE_ key provisions $5 once, caches in store, debits balance, and rejects revoked/unknown keys", async () => {

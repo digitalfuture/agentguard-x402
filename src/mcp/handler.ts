@@ -222,7 +222,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.1",
+        version: env.APP_VERSION || "0.7.2",
       },
     });
   }
@@ -249,7 +249,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.1",
+                version: env.APP_VERSION || "0.7.2",
                 mlModel: {
                   version: "agentguard-ml-v1.1",
                   benchmarkUrl: "https://agentguard.pulauberapi.workers.dev/benchmark",

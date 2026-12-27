@@ -9,7 +9,7 @@ export function buildAgentCard(origin: string, env: Env): Record<string, unknown
     description:
       "Deterministic pre-flight security, MCP tool-poisoning & rug-pull scanner, x402 payment auditor, webpage prompt-injection sanitizer, A2A handoff validator, and live AgentPulse x402 safety radar. Pay-per-call via x402 (USDC on Base).",
     url: origin,
-    version: env.APP_VERSION || "0.7.1",
+    version: env.APP_VERSION || "0.7.2",
     protocols: {
       mcp: `${origin}/mcp`,
       prepaidUsdcApiKeys: {
@@ -491,7 +491,7 @@ export function renderEcosystemReportHtml(origin: string, endpoints: RadarEndpoi
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.7.1";
+  const version = env.APP_VERSION || "0.7.2";
   const network = env.X402_NETWORK || "eip155:8453";
   const payTo = env.PAY_TO_ADDRESS || "";
   return `<!DOCTYPE html>

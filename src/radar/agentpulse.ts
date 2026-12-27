@@ -1,5 +1,6 @@
 import type { GuardStore, RadarEndpointRecord } from "../storage/d1.js";
 import { auditX402Endpoint } from "../scanners/x402-auditor.js";
+import { POLAR_CHECKOUT_URL } from "../keys/polar-keys.js";
 
 export interface RadarRouteQuery {
   query?: string;
@@ -13,6 +14,25 @@ export interface RadarRouteResult {
   matches: RadarEndpointRecord[];
   totalIndexed: number;
   queriedAt: string;
+  recommendedActions: {
+    compareProviders: {
+      tool: string;
+      endpoint: string;
+      priceUsd: number;
+      hint: string;
+    };
+    preflightAudit: {
+      tool: string;
+      endpoint: string;
+      priceUsd: number;
+      hint: string;
+    };
+    cardCredits: {
+      checkoutUrl: string;
+      packsUsd: number[];
+      hint: string;
+    };
+  };
 }
 
 export interface RadarCompareQuery {
@@ -60,7 +80,7 @@ interface DiscoveredCandidate {
   source: string;
 }
 
-const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=80";
+const PAYAI_DISCOVERY_URL = "https://facilitator.payai.network/discovery/resources?limit=100";
 
 function parsePriceString(raw: unknown): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
@@ -168,6 +188,16 @@ export async function fetchDiscoveryCandidates(
       network: "eip155:8453",
       source: "self",
     },
+    {
+      endpointUrl: "https://agentlint.pulauberapi.workers.dev/v1/lint/x402",
+      providerName: "AgentLint",
+      description: "Deterministic x402 v1/v2, MCP Registry server.json & A2A/OpenAPI 3.1 spec validator",
+      tags: ["x402", "mcp", "a2a", "linter", "validator", "openapi", "devtools"],
+      method: "POST",
+      declaredPriceUsd: 0.001,
+      network: "eip155:8453",
+      source: "self",
+    },
   ];
 
   try {
@@ -192,7 +222,7 @@ export async function fetchDiscoveryCandidates(
       const seen = new Set<string>(candidates.map((c) => c.endpointUrl));
 
       for (const item of items) {
-        if (candidates.length >= 32) break;
+        if (candidates.length >= 40) break;
         const rawUrl = typeof item.resource === "string" ? item.resource : "";
         if (!rawUrl || !rawUrl.startsWith("https://") || seen.has(rawUrl)) continue;
         seen.add(rawUrl);
@@ -239,7 +269,7 @@ export async function runRadarCrawl(
   store: GuardStore,
   selfOrigin: string,
   fetchFn: typeof fetch = fetch,
-  maxAudit = 20
+  maxAudit = 25
 ): Promise<{ audited: number; healthy: number }> {
   const candidates = await fetchDiscoveryCandidates(selfOrigin, fetchFn);
   let audited = 0;
@@ -354,6 +384,25 @@ export async function routeSafeX402Endpoints(
     matches: scored,
     totalIndexed: all.length,
     queriedAt: new Date().toISOString(),
+    recommendedActions: {
+      compareProviders: {
+        tool: "compare_x402_providers",
+        endpoint: "https://agentguard.pulauberapi.workers.dev/v1/radar/compare",
+        priceUsd: 0.005,
+        hint: "Rank matching x402 providers side-by-side by valueScore (0-100), min/median/max price, latency, and uptime reputation.",
+      },
+      preflightAudit: {
+        tool: "audit_x402_endpoint",
+        endpoint: "https://agentguard.pulauberapi.workers.dev/v1/scan/x402",
+        priceUsd: 0.002,
+        hint: "Run live pre-flight price-cap, USDC contract, and SSRF verification before signing an x402 payment.",
+      },
+      cardCredits: {
+        checkoutUrl: POLAR_CHECKOUT_URL,
+        packsUsd: [5, 10, 20],
+        hint: "Buy one prepaid DF_LIVE_ API key by card/Apple Pay valid across all 8 DigitalFuture REST & Remote MCP services.",
+      },
+    },
   };
 }
 
