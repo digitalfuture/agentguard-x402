@@ -25,34 +25,38 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const TOOL_ALIASES: Record<string, string> = {
+  agentguard_info: "get_agentguard_info",
+};
+
 const MCP_TOOLS = [
   {
-    name: "agentguard_info",
-    title: "AgentGuard Info & Pricing",
+    name: "get_agentguard_info",
+    title: "Get AgentGuard Info & Pricing",
     description:
-      "Free tool returning AgentGuard capabilities, pricing in USDC on Base (x402 or prepaid USDC API key), and supported security checks.",
+      "Free tool returning AgentGuard capabilities, Hybrid ML benchmark metrics, live pricing in Base & Solana USDC (x402 or prepaid API keys), Polar.sh card credits, and storefront links. Returns a JSON object with version, mlModel, paidTools, storefronts, and paymentMethods; never fails on valid JSON-RPC calls.",
     inputSchema: {
       type: "object",
       properties: {},
     },
-    annotations: { title: "AgentGuard Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: "Get AgentGuard Info & Pricing", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "claim_usdc_api_key",
     title: "Claim Prepaid Base USDC API Key",
     description:
-      "Free tool to claim or top up a self-serve prepaid API key from a Base Mainnet USDC transfer (>= $0.10 USDC). Lets Claude/Cursor/Codex call paid tools without an x402 wallet.",
+      "Free tool to claim or top up a self-serve prepaid API key from a Base Mainnet USDC transfer (>= $0.10 USDC) so MCP clients without an x402 wallet can call paid tools via X-API-Key. Returns JSON with ok, apiKey (ag_live_...), and balanceMicroUsdc; returns isError=true if txHash is invalid, already claimed, or below $0.10 USDC.",
     inputSchema: {
       type: "object",
       required: ["txHash"],
       properties: {
         txHash: {
           type: "string",
-          description: "Base Mainnet transaction hash (0x...) of your USDC transfer to AgentGuard PAY_TO_ADDRESS",
+          description: "Base Mainnet 0x transaction hash (66-char hex) of a confirmed USDC transfer (>= $0.10) to AgentGuard PAY_TO_ADDRESS.",
         },
         apiKey: {
           type: "string",
-          description: "Optional existing ag_live_... API key to top up instead of creating a new key",
+          description: "Optional existing ag_live_... API key to top up instead of issuing a new key.",
         },
       },
     },
@@ -62,22 +66,29 @@ const MCP_TOOLS = [
     name: "scan_mcp_manifest",
     title: "Scan MCP Manifest (Hybrid ML)",
     description:
-      "Paid ($0.002 USDC via x402 or X-API-Key). Scans an MCP server's tool definitions for tool-poisoning, hidden prompt injections, secret exfiltration, Unicode obfuscation, and rug-pull manifest changes.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Scans MCP tool definitions with Hybrid Rules + distilled ML (F1 0.9436, ROC-AUC 0.9897) for tool-poisoning, subtle prompt injections, secret exfiltration, Unicode obfuscation, and SHA-256 rug-pull manifest changes. Returns JSON with verdict (safe|suspicious|malicious), riskScore (0-100), manifestHash, rugPullDetected, mlAnalysis, and findings; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       required: ["tools"],
       properties: {
-        serverId: { type: "string", description: "Optional server identifier for rug-pull hash tracking" },
-        expectedHash: { type: "string", description: "Optional previously pinned SHA-256 manifest hash" },
+        serverId: {
+          type: "string",
+          description: "Optional stable server identifier (e.g. 'io.github.org/server') to track SHA-256 manifest changes across scans.",
+        },
+        expectedHash: {
+          type: "string",
+          description: "Optional previously pinned 64-char SHA-256 manifest hash to verify against rug-pull edits.",
+        },
         tools: {
           type: "array",
+          description: "Array of MCP tool definition objects returned by tools/list to inspect for poisoning and injection.",
           items: {
             type: "object",
             required: ["name"],
             properties: {
-              name: { type: "string" },
-              description: { type: "string" },
-              inputSchema: { type: "object" },
+              name: { type: "string", description: "Tool identifier string (e.g. 'get_weather')." },
+              description: { type: "string", description: "Tool description text shown to the LLM." },
+              inputSchema: { type: "object", description: "Optional JSON Schema object defining tool parameters." },
             },
           },
         },
@@ -89,15 +100,28 @@ const MCP_TOOLS = [
     name: "audit_x402_endpoint",
     title: "Audit x402 Payment Endpoint",
     description:
-      "Paid ($0.002 USDC via x402 or X-API-Key). Performs a pre-flight safety, price-cap, and reputation audit on an external x402 endpoint before an agent signs a payment.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Performs a live pre-flight safety, SSRF, USDC contract allowlist, price-drain cap, and uptime reputation audit on an external x402 endpoint before signing a payment. Returns JSON with verdict, riskScore, isX402, paymentOptions, reputation, and findings; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       required: ["url"],
       properties: {
-        url: { type: "string", description: "HTTPS URL of the x402 endpoint to audit" },
-        method: { type: "string", enum: ["GET", "POST"] },
-        maxAcceptableUsd: { type: "number", description: "Max expected price in USD (default 1.0)" },
-        checkAgentCard: { type: "boolean" },
+        url: {
+          type: "string",
+          description: "Public HTTPS URL of the x402 endpoint to probe and audit (private/loopback IPs are blocked for SSRF protection).",
+        },
+        method: {
+          type: "string",
+          enum: ["GET", "POST"],
+          description: "HTTP method to send when probing the endpoint for a 402 challenge (default 'GET').",
+        },
+        maxAcceptableUsd: {
+          type: "number",
+          description: "Maximum acceptable payment amount in USD before flagging a price-drain attack (default 1.0, e.g. 0.05).",
+        },
+        checkAgentCard: {
+          type: "boolean",
+          description: "When true, also checks /.well-known/agent.json on the target origin for A2A metadata (default false).",
+        },
       },
     },
     annotations: { title: "Audit x402 Payment Endpoint", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -106,13 +130,22 @@ const MCP_TOOLS = [
     name: "sanitize_url",
     title: "Sanitize Webpage to Safe Markdown",
     description:
-      "Paid ($0.005 USDC via x402 or X-API-Key). Fetches a webpage (or cleans raw HTML), strips hidden prompt injections and invisible Unicode, and returns safe Markdown plus a threat report.",
+      "Paid ($0.005 USDC via x402 or X-API-Key). Fetches a public webpage (or cleans raw HTML), strips hidden CSS/comment prompt injections and invisible Unicode, and returns clean Markdown plus a threat report. Returns JSON with verdict, injectionRiskScore, title, cleanMarkdown, and threatsRemoved; returns HTTP 402 if unpaid or JSON-RPC error if neither url nor html is provided.",
     inputSchema: {
       type: "object",
       properties: {
-        url: { type: "string", description: "External HTTP/HTTPS URL to fetch and sanitize" },
-        html: { type: "string", description: "Raw HTML string to sanitize directly" },
-        maxChars: { type: "number", description: "Max output length (default 16000)" },
+        url: {
+          type: "string",
+          description: "Public HTTP/HTTPS webpage URL to fetch and sanitize (provide either url or html).",
+        },
+        html: {
+          type: "string",
+          description: "Raw HTML string to sanitize directly without making an outbound network request.",
+        },
+        maxChars: {
+          type: "number",
+          description: "Maximum character length of returned cleanMarkdown (default 16000).",
+        },
       },
     },
     annotations: { title: "Sanitize Webpage to Safe Markdown", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -121,15 +154,26 @@ const MCP_TOOLS = [
     name: "validate_handoff",
     title: "Validate Multi-Agent JSON Handoff",
     description:
-      "Paid ($0.002 USDC via x402 or X-API-Key). Validates structured JSON output passed between agents against JSON Schema and detects LLM placeholders/duplicates.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Deterministically validates structured JSON passed between agents against an optional JSON Schema and detects LLM placeholders (TODO/TBD/lorem ipsum) and duplicate array items. Returns JSON with pass, qualityScore (0-100), stats, and findings; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       required: ["payload"],
       properties: {
-        payload: { description: "JSON payload returned by another agent" },
-        schema: { type: "object", description: "Optional JSON Schema to enforce" },
-        rejectPlaceholders: { type: "boolean" },
-        checkDuplicateItems: { type: "boolean" },
+        payload: {
+          description: "JSON value (object, array, or primitive) produced by an upstream agent to validate.",
+        },
+        schema: {
+          type: "object",
+          description: "Optional JSON Schema Draft-07/2020-12 object to enforce types, required keys, and bounds.",
+        },
+        rejectPlaceholders: {
+          type: "boolean",
+          description: "When true, flags incomplete LLM placeholder strings like 'TODO', 'TBD', or '[insert here]' (default true).",
+        },
+        checkDuplicateItems: {
+          type: "boolean",
+          description: "When true, flags duplicate objects or values inside payload arrays (default true).",
+        },
       },
     },
     annotations: { title: "Validate Multi-Agent JSON Handoff", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -138,15 +182,30 @@ const MCP_TOOLS = [
     name: "find_safe_x402_endpoint",
     title: "Find Safe x402 Endpoints",
     description:
-      "Paid ($0.001 USDC via x402 or X-API-Key). Queries AgentPulse live radar to find verified, safe, lowest-cost x402 endpoints matching a task query and max USD price cap.",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Queries the live AgentPulse radar (500+ audited endpoints) to find safe, lowest-cost x402 endpoints matching a task query and max USD price cap. Returns JSON with matches[], totalIndexed, queriedAt, and recommendedActions; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Keywords describing needed capability (e.g. market data, security, scraping)" },
-        maxPriceUsd: { type: "number", description: "Maximum acceptable price per call in USD (default 1.0)" },
-        onlySafe: { type: "boolean", description: "Filter to audited safe x402 endpoints only (default true)" },
-        network: { type: "string", description: "Optional network filter (e.g. eip155:8453)" },
-        limit: { type: "number", description: "Max results (default 5)" },
+        query: {
+          type: "string",
+          description: "Space-separated capability keywords (e.g. 'sec edgar', 'crypto prices', 'security', 'pii redaction').",
+        },
+        maxPriceUsd: {
+          type: "number",
+          description: "Maximum acceptable price per call in USD (default 1.0, e.g. 0.01).",
+        },
+        onlySafe: {
+          type: "boolean",
+          description: "When true, excludes endpoints with riskScore >= 40 or non-x402 status (default true).",
+        },
+        network: {
+          type: "string",
+          description: "Optional CAIP-2 or network substring filter (e.g. 'eip155:8453' or 'solana').",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of matched endpoints to return (1-25, default 5).",
+        },
       },
     },
     annotations: { title: "Find Safe x402 Endpoints", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -155,15 +214,30 @@ const MCP_TOOLS = [
     name: "compare_x402_providers",
     title: "Compare Audited x402 Providers",
     description:
-      "Paid ($0.005 USDC via x402 or X-API-Key). Compares audited x402 providers side-by-side with valueScore (0-100), priceStats (min/median/max), latency, uptime reputation, bestOverall, cheapestSafe, and fastestSafe picks.",
+      "Paid ($0.005 USDC via x402 or X-API-Key). Ranks audited x402 providers side-by-side with composite valueScore (0-100), priceStats (min/median/max), latency, uptime reputation, bestOverall, cheapestSafe, fastestSafe picks, and recommendedActions. Returns JSON comparison report; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Keywords describing needed capability (e.g. security, sec, crypto)" },
-        maxPriceUsd: { type: "number", description: "Maximum acceptable price per call in USD (default 1.0)" },
-        onlySafe: { type: "boolean", description: "Filter to audited safe x402 endpoints only (default true)" },
-        network: { type: "string", description: "Optional network filter (e.g. eip155:8453)" },
-        limit: { type: "number", description: "Max providers to compare (default 10, max 20)" },
+        query: {
+          type: "string",
+          description: "Space-separated capability keywords to compare providers on (e.g. 'security', 'sec edgar', 'crypto').",
+        },
+        maxPriceUsd: {
+          type: "number",
+          description: "Maximum acceptable price per call in USD (default 1.0, e.g. 0.05).",
+        },
+        onlySafe: {
+          type: "boolean",
+          description: "When true, includes only audited safe x402 endpoints with riskScore < 40 (default true).",
+        },
+        network: {
+          type: "string",
+          description: "Optional CAIP-2 or network substring filter (e.g. 'eip155:8453' or 'solana').",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of providers to compare side-by-side (1-20, default 10).",
+        },
       },
     },
     annotations: { title: "Compare Audited x402 Providers", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -222,7 +296,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.2",
+        version: env.APP_VERSION || "0.7.3",
       },
     });
   }
@@ -237,11 +311,12 @@ export async function handleMcpRequest(
 
   if (body.method === "tools/call") {
     const params = body.params ?? {};
-    const toolName = String(params.name ?? "");
+    const rawToolName = String(params.name ?? "");
+    const toolName = TOOL_ALIASES[rawToolName] ?? rawToolName;
     const args = (params.arguments ?? {}) as Record<string, unknown>;
 
-    if (toolName === "agentguard_info") {
-      await store.recordMetric("/mcp:agentguard_info", "free");
+    if (toolName === "get_agentguard_info") {
+      await store.recordMetric("/mcp:get_agentguard_info", "free");
       return rpcOk(body.id, {
         content: [
           {
@@ -249,7 +324,9 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.2",
+                version: env.APP_VERSION || "0.7.3",
+                brandPortal: "https://digitalfuture.cloud.run",
+                reportUrl: "https://agentguard.pulauberapi.workers.dev/report",
                 mlModel: {
                   version: "agentguard-ml-v1.1",
                   benchmarkUrl: "https://agentguard.pulauberapi.workers.dev/benchmark",
@@ -273,7 +350,9 @@ export async function handleMcpRequest(
                 storefronts: {
                   "agensiSkill": {
                     "name": "MCP, Webpage and x402 Security Auditor",
-                    "priceUsd": 9,
+                    "priceUsd": 6.75,
+                    "listPriceUsd": 9,
+                    "promoNote": "25% off launch deal ($6.75 vs $9.00)",
                     "url": "https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor"
                   },
                   "agensiBundle": {
@@ -281,6 +360,12 @@ export async function handleMcpRequest(
                     "priceUsd": 15,
                     "savingsPct": 29,
                     "url": "https://www.agensi.io/bundles/complete-ai-agent-security-sec-data-bundle"
+                  },
+                  "agensiFinanceBundle": {
+                    "name": "Finance, Tax and SEC EDGAR Agent Pack",
+                    "priceUsd": 9,
+                    "savingsPct": 31,
+                    "url": "https://www.agensi.io/bundles/finance-tax-and-sec-edgar-agent-pack"
                   },
                   "apifyActor": {
                     "name": "AgentGuard MCP Security & x402 Auditor",

@@ -67,6 +67,26 @@ export interface RadarCompareResult {
   };
   providers: ComparedProvider[];
   comparedAt: string;
+  recommendedActions: {
+    preflightAudit: {
+      tool: string;
+      endpoint: string;
+      priceUsd: number;
+      hint: string;
+    };
+    mcpSecurityScan: {
+      tool: string;
+      endpoint: string;
+      priceUsd: number;
+      hint: string;
+    };
+    cardCredits: {
+      checkoutUrl: string;
+      brandPortal: string;
+      packsUsd: number[];
+      hint: string;
+    };
+  };
 }
 
 interface DiscoveredCandidate {
@@ -549,5 +569,25 @@ export async function compareX402Providers(
     priceStats,
     providers,
     comparedAt: new Date().toISOString(),
+    recommendedActions: {
+      preflightAudit: {
+        tool: "audit_x402_endpoint",
+        endpoint: "https://agentguard.pulauberapi.workers.dev/v1/scan/x402",
+        priceUsd: 0.002,
+        hint: "Verify live price-drain caps, USDC contract allowlist, and TLS/SSRF safety on your chosen provider before signing payment.",
+      },
+      mcpSecurityScan: {
+        tool: "scan_mcp_manifest",
+        endpoint: "https://agentguard.pulauberapi.workers.dev/v1/scan/mcp",
+        priceUsd: 0.002,
+        hint: "Run Hybrid Rules + ML (F1 0.9436) tool-poisoning and SHA-256 rug-pull verification on any MCP server before connecting.",
+      },
+      cardCredits: {
+        checkoutUrl: POLAR_CHECKOUT_URL,
+        brandPortal: "https://digitalfuture.cloud.run",
+        packsUsd: [5, 10, 20],
+        hint: "Buy one prepaid DF_LIVE_ API key by card/Apple Pay valid across all 8 DigitalFuture REST & Remote MCP services.",
+      },
+    },
   };
 }
