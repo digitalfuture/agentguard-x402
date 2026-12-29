@@ -12,8 +12,10 @@
 - **Live x402 Ecosystem Report (397+ endpoints):** https://agentguard.pulauberapi.workers.dev/report
 - **Apify Store (`$0.005`/check):** https://apify.com/digitalfuture/agentguard-mcp-security
 - **Agensi Skill (`$9` / Bundle `$15`):** https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor
+- **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
 <!-- QUICK_PAY_END -->
 
+[![digitalfuture/agentguard-x402 MCP server](https://glama.ai/mcp/servers/digitalfuture/agentguard-x402/badges/score.svg)](https://glama.ai/mcp/servers/digitalfuture/agentguard-x402)
 [![AgentGuard MCP on mcprush](https://mcprush.com/badge/agentguard-mcp-security-x402-radar/score.svg)](https://mcprush.com/to/agentguard-mcp-security-x402-radar?ref=badge)
 
 [![AgentGuard — MCP Security & x402 Radar — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge)
