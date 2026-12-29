@@ -14,6 +14,8 @@
 - **Agensi Skill (`$9` / Bundle `$15`):** https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor
 <!-- QUICK_PAY_END -->
 
+[![AgentGuard MCP on mcprush](https://mcprush.com/badge/agentguard-mcp-security-x402-radar/score.svg)](https://mcprush.com/to/agentguard-mcp-security-x402-radar?ref=badge)
+
 [![AgentGuard — MCP Security & x402 Radar — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-digitalfuture-agentguard-x402?utm_source=badge)
 
 **Live Endpoint:** https://agentguard.pulauberapi.workers.dev  
