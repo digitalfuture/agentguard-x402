@@ -296,7 +296,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.3",
+        version: env.APP_VERSION || "0.7.4",
       },
     });
   }
@@ -324,7 +324,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.3",
+                version: env.APP_VERSION || "0.7.4",
                 brandPortal: "https://digitalfuture.cloud.run",
                 reportUrl: "https://agentguard.pulauberapi.workers.dev/report",
                 mlModel: {
@@ -337,7 +337,7 @@ export async function handleMcpRequest(
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
                 payTo: env.PAY_TO_ADDRESS || "",
-                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "official-mcp-registry", "serverdex"],
+                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "mcprush", "agentsindex", "official-mcp-registry", "serverdex"],
                 paidTools: {
                   scan_mcp_manifest: "$0.002",
                   audit_x402_endpoint: "$0.002",
@@ -367,6 +367,12 @@ export async function handleMcpRequest(
                     "savingsPct": 31,
                     "url": "https://www.agensi.io/bundles/finance-tax-and-sec-edgar-agent-pack"
                   },
+                  "agensiWeb3Bundle": {
+                    "name": "Web3, MCP and x402 Security Pack",
+                    "priceUsd": 13,
+                    "savingsPct": 35,
+                    "url": "https://www.agensi.io/bundles/web3-mcp-and-x402-security-pack"
+                  },
                   "apifyActor": {
                     "name": "AgentGuard MCP Security & x402 Auditor",
                     "pricePerEventUsd": 0.005,
@@ -377,7 +383,7 @@ export async function handleMcpRequest(
                 paymentMethods: [
                   "x402 v2 / v1 (Base USDC eip155:8453 & Solana USDC solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PAYMENT-SIGNATURE / X-PAYMENT or MCP params._meta['x402/payment']",
                   "Prepaid Base USDC API Key (X-API-Key: ag_live_... via claim_usdc_api_key)",
-                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 8 DigitalFuture services)`,
+                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 9 DigitalFuture services)`,
                 ],
                 prepaidApiKeys: {
                   description:

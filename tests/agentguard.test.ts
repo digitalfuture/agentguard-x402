@@ -522,8 +522,8 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   );
   assert.equal(refreshRes.status, 200);
   const refresh = (await refreshRes.json()) as { audited: number; healthy: number };
-  assert.equal(refresh.audited, 11);
-  assert.equal(refresh.healthy, 11);
+  assert.equal(refresh.audited, 13);
+  assert.equal(refresh.healthy, 13);
 
   // Check /radar HTML and /v1/radar/summary
   const radarPage = await handleRequest(new Request("https://guard.example/radar"), freeEnv, { store });
@@ -544,6 +544,20 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   assert.ok(routed.matches.length >= 1);
   assert.equal(routed.matches[0].providerName, "MockFinance");
   assert.equal(routed.matches[0].priceUsd, 0.003);
+
+  // Confirm DocParse (#9) is self-indexed and discoverable via router
+  const dpRouteRes = await handleRequest(
+    new Request("https://guard.example/v1/radar/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "pdf markdown", maxPriceUsd: 0.01 }),
+    }),
+    freeEnv,
+    { store }
+  );
+  const dpRouted = (await dpRouteRes.json()) as { matches: Array<{ providerName: string }> };
+  assert.ok(dpRouted.matches.length >= 1);
+  assert.equal(dpRouted.matches[0].providerName, "DocParse");
 
   // Check SVG safety badge
   const badgeRes = await handleRequest(
@@ -755,7 +769,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   assert.equal(body402.accepts[0].amount, "5000");
   assert.equal("maxAmountRequired" in body402.accepts[0], false);
 
-  // 2. Seed radar via crawl with offline payai mock (9 self-indexed portfolio endpoints across 7/7 services)
+  // 2. Seed radar via crawl with offline payai mock (12 self-indexed portfolio endpoints across 9/9 services)
   const freeEnv: Env = { ...TEST_ENV, X402_ENABLED: "false" };
   const mockOffline: typeof fetch = async () => new Response("{}", { status: 200 });
   const refreshRes = await handleRequest(
@@ -785,7 +799,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
     priceStats: { minUsd: number | null; medianUsd: number | null; maxUsd: number | null };
     providers: Array<{ providerName: string; valueScore: number; reputation: { totalChecks: number } }>;
   };
-  assert.equal(cmp.totalIndexed, 10);
+  assert.equal(cmp.totalIndexed, 12);
   assert.ok(cmp.matchedCount >= 4);
   assert.ok(cmp.bestOverall && cmp.bestOverall.valueScore >= 70);
   assert.ok(cmp.cheapestSafe && cmp.cheapestSafe.priceUsd === 0.002);
