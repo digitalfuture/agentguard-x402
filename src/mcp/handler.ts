@@ -182,7 +182,7 @@ const MCP_TOOLS = [
     name: "find_safe_x402_endpoint",
     title: "Find Safe x402 Endpoints",
     description:
-      "Paid ($0.001 USDC via x402 or X-API-Key). Queries the live AgentPulse radar (500+ audited endpoints) to find safe, lowest-cost x402 endpoints matching a task query and max USD price cap. Returns JSON with matches[], totalIndexed, queriedAt, and recommendedActions; returns HTTP 402 if unpaid.",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Queries the live AgentPulse radar (560+ audited endpoints) with stopword-filtered, tag-weighted ranking to find safe, lowest-cost x402 endpoints matching a task query and max USD price cap. Returns JSON with matches[], matchedCount, totalIndexed, queryTermsUsed, priceStats (min/median/max), networkBreakdown, queriedAt, and recommendedActions; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
@@ -296,7 +296,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.4",
+        version: env.APP_VERSION || "0.7.5",
       },
     });
   }
@@ -324,7 +324,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.4",
+                version: env.APP_VERSION || "0.7.5",
                 brandPortal: "https://digitalfuture.cloud.run",
                 reportUrl: "https://agentguard.pulauberapi.workers.dev/report",
                 mlModel: {
@@ -337,7 +337,7 @@ export async function handleMcpRequest(
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
                 payTo: env.PAY_TO_ADDRESS || "",
-                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "mcprush", "agentsindex", "official-mcp-registry", "serverdex"],
+                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "mcprush", "agentsindex", "x402-list", "official-mcp-registry", "serverdex"],
                 paidTools: {
                   scan_mcp_manifest: "$0.002",
                   audit_x402_endpoint: "$0.002",

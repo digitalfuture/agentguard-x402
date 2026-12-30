@@ -12,7 +12,15 @@ export interface RadarRouteQuery {
 
 export interface RadarRouteResult {
   matches: RadarEndpointRecord[];
+  matchedCount: number;
   totalIndexed: number;
+  queryTermsUsed: string[];
+  priceStats: {
+    minUsd: number | null;
+    medianUsd: number | null;
+    maxUsd: number | null;
+  };
+  networkBreakdown: Record<string, number>;
   queriedAt: string;
   recommendedActions: {
     compareProviders: {
@@ -262,7 +270,7 @@ export async function fetchDiscoveryCandidates(
       const seen = new Set<string>(candidates.map((c) => c.endpointUrl));
 
       for (const item of items) {
-        if (candidates.length >= 40) break;
+        if (candidates.length >= 60) break;
         const rawUrl = typeof item.resource === "string" ? item.resource : "";
         if (!rawUrl || !rawUrl.startsWith("https://") || seen.has(rawUrl)) continue;
         seen.add(rawUrl);
@@ -378,37 +386,59 @@ export async function runRadarCrawl(
   return { audited, healthy };
 }
 
+const QUERY_STOPWORDS = new Set([
+  "the", "for", "and", "from", "with", "that", "into", "api", "apis",
+  "safe", "best", "find", "cheap", "endpoint", "endpoints", "service",
+  "tool", "tools", "using", "via", "can", "get", "use", "your", "our",
+]);
+
+function tokenizeQuery(raw: string): string[] {
+  const allTokens = raw
+    .toLowerCase()
+    .split(/[^a-z0-9._-]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+  const meaningful = allTokens.filter((t) => !QUERY_STOPWORDS.has(t));
+  return meaningful.length > 0 ? meaningful : allTokens;
+}
+
+function scoreEndpointMatch(ep: RadarEndpointRecord, terms: string[]): number {
+  if (terms.length === 0) return 1;
+  const providerLower = ep.providerName.toLowerCase();
+  const tagsLower = ep.tags.map((t) => t.toLowerCase());
+  const bodyLower = `${ep.description} ${ep.endpointUrl}`.toLowerCase();
+
+  let score = 0;
+  for (const term of terms) {
+    let termScore = 0;
+    if (providerLower.includes(term)) termScore = Math.max(termScore, 3);
+    if (tagsLower.some((t) => t === term)) termScore = Math.max(termScore, 3);
+    else if (tagsLower.some((t) => t.includes(term))) termScore = Math.max(termScore, 2);
+    if (bodyLower.includes(term)) termScore = Math.max(termScore, 1);
+    score += termScore;
+  }
+  return score;
+}
+
 export async function routeSafeX402Endpoints(
   input: RadarRouteQuery,
   store: GuardStore
 ): Promise<RadarRouteResult> {
   const all = await store.listRadarEndpoints(1000);
-  const queryTerms = (input.query ?? "")
-    .toLowerCase()
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
+  const queryTerms = tokenizeQuery(input.query ?? "");
   const maxPrice = input.maxPriceUsd ?? 1.0;
   const onlySafe = input.onlySafe ?? true;
   const networkFilter = input.network?.trim().toLowerCase() || "";
   const limit = Math.min(Math.max(input.limit ?? 5, 1), 25);
 
-  const scored = all
+  const ranked = all
     .filter((ep) => {
       if (onlySafe && (ep.riskScore >= 40 || !ep.isX402)) return false;
       if (ep.priceUsd !== null && ep.priceUsd > maxPrice) return false;
       if (networkFilter && !ep.network.toLowerCase().includes(networkFilter)) return false;
       return true;
     })
-    .map((ep) => {
-      if (queryTerms.length === 0) return { ep, score: 1 };
-      const haystack = `${ep.providerName} ${ep.description} ${ep.tags.join(" ")} ${ep.endpointUrl}`.toLowerCase();
-      let hits = 0;
-      for (const term of queryTerms) {
-        if (haystack.includes(term)) hits += 1;
-      }
-      return { ep, score: hits };
-    })
+    .map((ep) => ({ ep, score: scoreEndpointMatch(ep, queryTerms) }))
     .filter((x) => (queryTerms.length === 0 ? true : x.score > 0))
     .sort(
       (a, b) =>
@@ -416,13 +446,30 @@ export async function routeSafeX402Endpoints(
         a.ep.riskScore - b.ep.riskScore ||
         (a.ep.priceUsd ?? 999) - (b.ep.priceUsd ?? 999) ||
         a.ep.latencyMs - b.ep.latencyMs
-    )
-    .slice(0, limit)
-    .map((x) => x.ep);
+    );
+
+  const matchedEndpoints = ranked.map((x) => x.ep);
+  const matchedPrices = matchedEndpoints
+    .map((ep) => ep.priceUsd)
+    .filter((p): p is number => typeof p === "number" && Number.isFinite(p));
+  const networkBreakdown: Record<string, number> = {};
+  for (const ep of matchedEndpoints) {
+    const net = ep.network || "unknown";
+    networkBreakdown[net] = (networkBreakdown[net] ?? 0) + 1;
+  }
+  const scored = matchedEndpoints.slice(0, limit);
 
   return {
     matches: scored,
+    matchedCount: matchedEndpoints.length,
     totalIndexed: all.length,
+    queryTermsUsed: queryTerms,
+    priceStats: {
+      minUsd: matchedPrices.length ? Number(Math.min(...matchedPrices).toFixed(6)) : null,
+      medianUsd: medianOf(matchedPrices),
+      maxUsd: matchedPrices.length ? Number(Math.max(...matchedPrices).toFixed(6)) : null,
+    },
+    networkBreakdown,
     queriedAt: new Date().toISOString(),
     recommendedActions: {
       compareProviders: {
@@ -460,11 +507,7 @@ export async function compareX402Providers(
 ): Promise<RadarCompareResult> {
   const all = await store.listRadarEndpoints(1000);
   const rawQuery = (input.query ?? "").trim();
-  const queryTerms = rawQuery
-    .toLowerCase()
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
+  const queryTerms = tokenizeQuery(rawQuery);
   const maxPrice = input.maxPriceUsd ?? 1.0;
   const onlySafe = input.onlySafe ?? true;
   const networkFilter = input.network?.trim().toLowerCase() || "";
@@ -477,15 +520,7 @@ export async function compareX402Providers(
       if (networkFilter && !ep.network.toLowerCase().includes(networkFilter)) return false;
       return true;
     })
-    .map((ep) => {
-      if (queryTerms.length === 0) return { ep, hits: 1 };
-      const haystack = `${ep.providerName} ${ep.description} ${ep.tags.join(" ")} ${ep.endpointUrl}`.toLowerCase();
-      let hits = 0;
-      for (const term of queryTerms) {
-        if (haystack.includes(term)) hits += 1;
-      }
-      return { ep, hits };
-    })
+    .map((ep) => ({ ep, hits: scoreEndpointMatch(ep, queryTerms) }))
     .filter((x) => (queryTerms.length === 0 ? true : x.hits > 0))
     .sort(
       (a, b) =>

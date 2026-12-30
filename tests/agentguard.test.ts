@@ -885,10 +885,33 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   };
   assert.equal(lintData.matches[0]?.providerName, "AgentLint");
   assert.equal(lintData.recommendedActions.compareProviders.tool, "compare_x402_providers");
-  assert.equal(
-    lintData.recommendedActions.cardCredits.checkoutUrl,
+  assert.equal(lintData.recommendedActions.cardCredits.checkoutUrl,
     "https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6"
   );
+
+  // 7. Verify stopword-filtered, tag-weighted ranking + priceStats/networkBreakdown (v0.7.5)
+  const pdfRes = await handleRequest(
+    new Request("https://guard.example/v1/radar/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "find safe tool for extract tables from pdf", maxPriceUsd: 0.01 }),
+    }),
+    freeEnv,
+    { store }
+  );
+  const pdfData = (await pdfRes.json()) as {
+    matches: Array<{ providerName: string; endpointUrl: string }>;
+    matchedCount: number;
+    queryTermsUsed: string[];
+    priceStats: { minUsd: number | null; medianUsd: number | null; maxUsd: number | null };
+    networkBreakdown: Record<string, number>;
+  };
+  assert.equal(pdfData.matches[0]?.providerName, "DocParse");
+  assert.equal(pdfData.matches[0]?.endpointUrl, "https://docparse.cloud.run/v1/extract/tables");
+  assert.ok(pdfData.matchedCount >= 2);
+  assert.deepEqual(pdfData.queryTermsUsed, ["extract", "tables", "pdf"]);
+  assert.equal(pdfData.priceStats.minUsd, 0.003);
+  assert.ok((pdfData.networkBreakdown["eip155:8453"] ?? 0) >= 2);
 });
 
 test("Polar.sh DF_LIVE_ key provisions $5 once, caches in store, debits balance, and rejects revoked/unknown keys", async () => {

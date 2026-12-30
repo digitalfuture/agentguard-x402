@@ -4,12 +4,12 @@
 <!-- QUICK_PAY_START -->
 ## Quick Payment Options (Card or Crypto)
 
-- **💳 Card / Apple Pay (No crypto wallet required):** Buy a prepaid credit pack (**$5 / $10 / $20**, never expires) via [**Polar.sh Checkout**](https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6) and pass `X-API-Key: DF_LIVE_-...` across **all 8 DigitalFuture REST API & Remote MCP services**.
+- **💳 Card / Apple Pay (No crypto wallet required):** Buy a prepaid credit pack (**$5 / $10 / $20**, never expires) via [**Polar.sh Checkout**](https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6) and pass `X-API-Key: DF_LIVE_-...` across **all 9 DigitalFuture REST API & Remote MCP services**.
 - **⚡ Dual-Rail `x402` USDC (Pay-Per-Call, Zero API Key):**
   - **Base Mainnet (`eip155:8453`):** `0x09E9519dC2b8492E5A272945e15d70199B8aF6B4`
   - **Solana Mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`):** `5Krb4iAfhSUapx3Bq6P21WDRLGgCkpGPfHMexaM1kqKy`
 - **Hybrid ML Benchmark (`v0.7.1`, Tesla T4, F1 `0.9436`, ROC-AUC `0.9897` vs `0.1681` rules-only):** https://agentguard.pulauberapi.workers.dev/benchmark
-- **Live x402 Ecosystem Report (397+ endpoints):** https://agentguard.pulauberapi.workers.dev/report
+- **Live x402 Ecosystem Report (560+ endpoints):** https://agentguard.pulauberapi.workers.dev/report
 - **Apify Store (`$0.005`/check):** https://apify.com/digitalfuture/agentguard-mcp-security
 - **Agensi Skill (`$9` / Bundle `$15`):** https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor
 - **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
