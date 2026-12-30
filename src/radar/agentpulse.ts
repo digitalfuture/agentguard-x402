@@ -266,6 +266,26 @@ export async function fetchDiscoveryCandidates(
       network: "eip155:8453",
       source: "self",
     },
+    {
+      endpointUrl: "https://sanctionsguard.cloud.run/v1/screen/entity",
+      providerName: "SanctionsGuard",
+      description: "Fuzzy-screen entities & individuals against OFAC SDN, UN Consolidated, EU FSF & UK FCDO lists (Cloud Run)",
+      tags: ["sanctions", "ofac", "aml", "compliance", "kyc", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.01,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://sanctionsguard.cloud.run/v1/screen/wallet",
+      providerName: "SanctionsGuard",
+      description: "Exact O(1) crypto wallet screening (EVM/ETH/Base, BTC, TRX, SOL) against OFAC/UN lists (Cloud Run)",
+      tags: ["sanctions", "ofac", "aml", "wallet", "crypto", "compliance", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.01,
+      network: "eip155:8453",
+      source: "self",
+    },
   ];
 
   try {

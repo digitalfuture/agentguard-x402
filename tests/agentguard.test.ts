@@ -522,8 +522,8 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   );
   assert.equal(refreshRes.status, 200);
   const refresh = (await refreshRes.json()) as { audited: number; healthy: number };
-  assert.equal(refresh.audited, 15);
-  assert.equal(refresh.healthy, 15);
+  assert.equal(refresh.audited, 17);
+  assert.equal(refresh.healthy, 17);
 
   // Check /radar HTML and /v1/radar/summary
   const radarPage = await handleRequest(new Request("https://guard.example/radar"), freeEnv, { store });
@@ -799,7 +799,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
     priceStats: { minUsd: number | null; medianUsd: number | null; maxUsd: number | null };
     providers: Array<{ providerName: string; valueScore: number; reputation: { totalChecks: number } }>;
   };
-  assert.equal(cmp.totalIndexed, 14);
+  assert.equal(cmp.totalIndexed, 16);
   assert.ok(cmp.matchedCount >= 4);
   assert.ok(cmp.bestOverall && cmp.bestOverall.valueScore >= 70);
   assert.ok(cmp.cheapestSafe && cmp.cheapestSafe.priceUsd === 0.002);
