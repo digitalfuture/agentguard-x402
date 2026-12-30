@@ -13,6 +13,7 @@
 - **Apify Store (`$0.005`/check):** https://apify.com/digitalfuture/agentguard-mcp-security
 - **Agensi Skill (`$9` / Bundle `$15`):** https://www.agensi.io/skills/mcp-webpage-and-x402-security-auditor
 - **🚀 30-Second Quickstart (Claude Code, Cursor, LangGraph, OpenAI Agents):** https://github.com/digitalfuture/mcp-x402-quickstart
+- **Agents Index (Verified Partner):** https://agentsindex.org/agents/io-github-digitalfuture-agentguard-x402/ ([Leave a review](https://agentsindex.org/review/?agent=io-github-digitalfuture-agentguard-x402&invite=5d670f5fc620fb38))
 <!-- QUICK_PAY_END -->
 
 [![digitalfuture/agentguard-x402 MCP server](https://glama.ai/mcp/servers/digitalfuture/agentguard-x402/badges/score.svg)](https://glama.ai/mcp/servers/digitalfuture/agentguard-x402)
