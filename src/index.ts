@@ -338,6 +338,15 @@ export async function handleRequest(
     });
   }
 
+  if (request.method === "GET" && path === "/.well-known/paidbybots-claim.txt") {
+    return withCors(
+      new Response("paidbybots-claim: bf3d9b73d93c5e5c85765455f4f2c1725865c8e25eb7a61435e0c99f22d07f55\n", {
+        status: 200,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      })
+    );
+  }
+
   if (request.method === "GET" && path === "/.well-known/agent.json") {
     return jsonResponse(buildAgentCard(url.origin, env));
   }

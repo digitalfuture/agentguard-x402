@@ -191,12 +191,18 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
           ? "#f59e0b"
           : "#ef4444";
       const priceText = ep.priceUsd !== null ? `$${ep.priceUsd.toFixed(4)}` : "—";
-      return `<tr>
+      const searchText = escapeHtml(`${ep.providerName} ${ep.endpointUrl} ${ep.description || ""} ${ep.network}`.toLowerCase());
+      const badgeCell =
+        ep.verdict === "safe"
+          ? `<button type="button" class="copy-badge" data-url="${escapeHtml(ep.endpointUrl)}">Copy SVG</button>`
+          : `<span style="color:#64748b;font-size:12px">—</span>`;
+      return `<tr data-search="${searchText}">
         <td><strong>${escapeHtml(ep.providerName)}</strong><br/><code style="font-size:12px;color:#94a3b8">${escapeHtml(ep.endpointUrl)}</code></td>
         <td>${escapeHtml(ep.description || "—")}</td>
         <td>${priceText}</td>
         <td>${ep.httpStatus ?? "ERR"} (${ep.latencyMs}ms)</td>
         <td><span style="color:${badgeColor};font-weight:700">${escapeHtml(ep.verdict)} (${ep.riskScore})</span></td>
+        <td>${badgeCell}</td>
       </tr>`;
     })
     .join("");
@@ -209,21 +215,39 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
   <title>AgentPulse — Live x402 Endpoint Safety &amp; Price Radar | AgentGuard</title>
   <style>
     body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0b0f17; color: #e6edf7; line-height: 1.5; }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 36px 20px 72px; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 36px 20px 72px; }
     a { color: #38bdf8; text-decoration: none; }
     h1 { margin: 8px 0 6px; }
-    .sub { color: #94a3b8; margin-bottom: 24px; }
+    .sub { color: #94a3b8; margin-bottom: 18px; }
+    .cta { margin: 18px 0 22px; padding: 16px 20px; border: 1px solid #334155; border-radius: 12px; background: rgba(15, 23, 42, 0.9); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .cta-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn { display: inline-block; padding: 9px 15px; border-radius: 8px; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 13px; white-space: nowrap; }
+    .btn-alt { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    #radarSearch { width: 100%; max-width: 520px; padding: 10px 14px; margin-bottom: 14px; border-radius: 8px; border: 1px solid #334155; background: #0f1522; color: #e6edf7; font-size: 14px; }
     table { width: 100%; border-collapse: collapse; background: #121826; border: 1px solid #232d42; border-radius: 10px; overflow: hidden; font-size: 14px; }
     th, td { padding: 12px 14px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
     th { background: #0f1522; color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .copy-badge { padding: 5px 9px; font-size: 12px; font-weight: 600; border-radius: 6px; border: 1px solid #334155; background: #0f1522; color: #38bdf8; cursor: pointer; white-space: nowrap; }
+    .copy-badge:hover { background: #1e293b; }
     code { font-family: ui-monospace, monospace; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <a href="/">← Back to AgentGuard</a>
+    <a href="/">← Back to AgentGuard</a> · <a href="/report">x402 Ecosystem Report</a> · <a href="/benchmark">ML Benchmark</a>
     <h1>AgentPulse — Live x402 Endpoint Radar</h1>
     <p class="sub">Continuously audited public x402 endpoints checked for HTTP 402 validity, Base USDC pricing, latency, and payment safety. Routing API: <code>POST ${origin}/v1/radar/route</code> ($0.001 USDC), provider comparator: <code>POST ${origin}/v1/radar/compare</code> ($0.005 USDC), or free summary at <a href="/v1/radar/summary">/v1/radar/summary</a>.</p>
+    <div class="cta">
+      <div style="max-width:540px;">
+        <div style="font-size:15px;font-weight:700;color:#f8fafc;margin-bottom:3px;">One Key Across All 9 DigitalFuture APIs (Card or USDC)</div>
+        <div style="font-size:13px;color:#94a3b8;">Prepaid credits ($5 / $10 / $20, never expire) via Polar.sh, or grab all 7 Pro offline agent skills in one bundle (<strong>$24 vs $43, -44%</strong>).</div>
+      </div>
+      <div class="cta-actions">
+        <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits ($5–$20) →</a>
+        <a class="btn btn-alt" href="https://www.agensi.io/bundles/complete-digitalfuture-ai-agent-suite-7-pro-skills" target="_blank" rel="noopener">Agensi 7-Skill Suite ($24)</a>
+      </div>
+    </div>
+    <input id="radarSearch" type="search" placeholder="Filter ${endpoints.length} audited x402 endpoints by name, URL, or description..." aria-label="Filter audited x402 endpoints" />
     <table>
       <thead>
         <tr>
@@ -232,13 +256,43 @@ export function renderRadarHtml(origin: string, endpoints: RadarEndpointRecord[]
           <th>Price (USD)</th>
           <th>Status / Latency</th>
           <th>Safety Score</th>
+          <th>Badge</th>
         </tr>
       </thead>
-      <tbody>
-        ${rows || '<tr><td colspan="5" style="color:#94a3b8">No endpoints indexed yet. Radar refreshes automatically every 6 hours.</td></tr>'}
+      <tbody id="radarBody">
+        ${rows || '<tr><td colspan="6" style="color:#94a3b8">No endpoints indexed yet. Radar refreshes automatically every 6 hours.</td></tr>'}
       </tbody>
     </table>
   </div>
+  <script>
+    (function () {
+      const origin = ${JSON.stringify(origin)};
+      const search = document.getElementById("radarSearch");
+      const rows = Array.from(document.querySelectorAll("#radarBody tr[data-search]"));
+      if (search) {
+        search.addEventListener("input", () => {
+          const q = search.value.trim().toLowerCase();
+          for (const tr of rows) {
+            tr.hidden = Boolean(q) && !tr.dataset.search.includes(q);
+          }
+        });
+      }
+      document.addEventListener("click", async (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest(".copy-badge") : null;
+        if (!btn) return;
+        const url = btn.getAttribute("data-url") || "";
+        const md = "[![AgentGuard Audited](" + origin + "/badge/x402?url=" + encodeURIComponent(url) + ")](" + origin + "/radar)";
+        try {
+          await navigator.clipboard.writeText(md);
+          const prev = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = prev; }, 1600);
+        } catch {
+          window.prompt("Copy SVG badge Markdown:", md);
+        }
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }
@@ -315,11 +369,14 @@ export function renderBenchmarkHtml(origin: string, radarCount: number): string 
     <p class="sub">Reproducible training notebook: <a href="https://github.com/digitalfuture/agentguard-x402/blob/main/ml/train_agentguard_ml.ipynb">GitHub · ml/train_agentguard_ml.ipynb</a>. Live API endpoint: <code>POST ${origin}/v1/scan/mcp</code> ($0.002 USDC Base/Solana x402 or prepaid <code>DF_LIVE_</code> key).</p>
 
     <div class="cta">
-      <div style="max-width:560px;">
-        <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:4px;">Scan with Hybrid ML Across All 8 DigitalFuture APIs</div>
-        <div style="font-size:13px;color:#94a3b8;">Buy prepaid API credits ($5 / $10 / $20) by Visa, Mastercard, or Apple Pay via Polar.sh, or pay per call via Base &amp; Solana USDC x402.</div>
+      <div style="max-width:520px;">
+        <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:4px;">Scan with Hybrid ML Across All 9 DigitalFuture APIs</div>
+        <div style="font-size:13px;color:#94a3b8;">Buy prepaid API credits ($5 / $10 / $20) by Visa, Mastercard, or Apple Pay via Polar.sh, or get all 7 Pro offline agent skills in one bundle (<strong>$24 vs $43, -44%</strong>).</div>
       </div>
-      <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits by Card →</a>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits by Card →</a>
+        <a class="btn" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155" href="https://www.agensi.io/bundles/complete-digitalfuture-ai-agent-suite-7-pro-skills" target="_blank" rel="noopener">Agensi 7-Skill Suite ($24)</a>
+      </div>
     </div>
   </div>
 </body>
@@ -478,11 +535,14 @@ export function renderEcosystemReportHtml(origin: string, endpoints: RadarEndpoi
     <h2>Top 10 Fastest Audited Safe x402 Endpoints</h2>
     <table><thead><tr><th>Provider &amp; Endpoint</th><th>Network</th><th>Price</th><th>Latency</th><th>Verdict</th></tr></thead><tbody>${fastestRows || '<tr><td colspan="5" style="color:#94a3b8">No live 402 endpoints recorded yet.</td></tr>'}</tbody></table>
     <div class="cta">
-      <div style="max-width:560px;">
+      <div style="max-width:520px;">
         <div style="font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:4px;">Building or Calling x402 APIs?</div>
-        <div style="font-size:13px;color:#94a3b8;">Check your own spec free with <a href="https://agentlint.pulauberapi.workers.dev">AgentLint</a>, or buy one prepaid API key ($5 / $10 / $20) valid across all 8 DigitalFuture APIs via Polar.sh.</div>
+        <div style="font-size:13px;color:#94a3b8;">Check your own spec free with <a href="https://agentlint.pulauberapi.workers.dev">AgentLint</a>, buy one prepaid API key ($5 / $10 / $20) valid across all 9 DigitalFuture APIs via Polar.sh, or grab the 7-Skill Suite ($24, -44%).</div>
       </div>
-      <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits by Card →</a>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a class="btn" href="${POLAR_CHECKOUT_URL}" target="_blank" rel="noopener">Buy Credits by Card →</a>
+        <a class="btn" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155" href="https://www.agensi.io/bundles/complete-digitalfuture-ai-agent-suite-7-pro-skills" target="_blank" rel="noopener">Agensi 7-Skill Suite ($24)</a>
+      </div>
     </div>
     <p class="sub">Machine-readable JSON: <code>GET ${origin}/report.json</code> · Provider comparator: <code>POST ${origin}/v1/radar/compare</code> ($0.005 USDC Base/Solana x402).</p>
   </div>
@@ -491,7 +551,7 @@ export function renderEcosystemReportHtml(origin: string, endpoints: RadarEndpoi
 }
 
 export function renderLandingHtml(origin: string, env: Env): string {
-  const version = env.APP_VERSION || "0.7.2";
+  const version = env.APP_VERSION || "0.7.5";
   const network = env.X402_NETWORK || "eip155:8453";
   const payTo = env.PAY_TO_ADDRESS || "";
   return `<!DOCTYPE html>
@@ -533,9 +593,12 @@ export function renderLandingHtml(origin: string, env: Env): string {
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
         <div style="max-width:560px;">
           <div style="font-size:16px; font-weight:700; color:#f8fafc; margin-bottom:4px;">Buy Prepaid API Credits by Card ($5 / $10 / $20)</div>
-          <div style="font-size:13px; color:#94a3b8; line-height:1.45;">No crypto wallet needed. Pay with Visa, Mastercard, or Apple Pay via Polar.sh and get an instant <code style="color:#7dd3fc;">X-API-Key: DF_LIVE_-...</code> key valid across all 8 DigitalFuture API &amp; Remote MCP services (1,000–20,000 calls, never expires).</div>
+          <div style="font-size:13px; color:#94a3b8; line-height:1.45;">No crypto wallet needed. Pay with Visa, Mastercard, or Apple Pay via Polar.sh and get an instant <code style="color:#7dd3fc;">X-API-Key: DF_LIVE_-...</code> key valid across all 9 DigitalFuture API &amp; Remote MCP services (1,000–20,000 calls, never expires).</div>
         </div>
-        <a href="https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6" target="_blank" rel="noopener" style="display:inline-block; padding:10px 18px; border-radius:8px; background:#38bdf8; color:#0f172a; font-weight:700; font-size:14px; text-decoration:none; white-space:nowrap;">Buy Credits by Card →</a>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+          <a href="https://buy.polar.sh/polar_cl_FJa66QZyMpP1QpVxGxYcrYiz4Qd4GBmGywNSV1uySi6" target="_blank" rel="noopener" style="display:inline-block; padding:10px 18px; border-radius:8px; background:#38bdf8; color:#0f172a; font-weight:700; font-size:14px; text-decoration:none; white-space:nowrap;">Buy Credits by Card →</a>
+          <a href="https://www.agensi.io/bundles/complete-digitalfuture-ai-agent-suite-7-pro-skills" target="_blank" rel="noopener" style="display:inline-block; padding:10px 16px; border-radius:8px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; font-weight:700; font-size:14px; text-decoration:none; white-space:nowrap;">Agensi 7-Skill Suite ($24)</a>
+        </div>
       </div>
     </div>
 

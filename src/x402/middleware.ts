@@ -165,6 +165,18 @@ export function buildPaymentRequiredPayload(
           "savingsPct": 29,
           "url": "https://www.agensi.io/bundles/complete-ai-agent-security-sec-data-bundle"
         },
+        "agensiWeb3Bundle": {
+          "name": "Web3, MCP and x402 Security Pack",
+          "priceUsd": 13,
+          "savingsPct": 35,
+          "url": "https://www.agensi.io/bundles/web3-mcp-and-x402-security-pack"
+        },
+        "agensiCompleteSuite": {
+          "name": "Complete DigitalFuture AI Agent Suite (7 Pro Skills)",
+          "priceUsd": 24,
+          "savingsPct": 44,
+          "url": "https://www.agensi.io/bundles/complete-digitalfuture-ai-agent-suite-7-pro-skills"
+        },
         "apifyActor": {
           "name": "AgentGuard MCP Security & x402 Auditor",
           "pricePerEventUsd": 0.005,
