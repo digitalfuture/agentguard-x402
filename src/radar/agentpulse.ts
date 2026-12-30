@@ -246,6 +246,26 @@ export async function fetchDiscoveryCandidates(
       network: "eip155:8453",
       source: "self",
     },
+    {
+      endpointUrl: "https://docforge.cloud.run/v1/generate/pdf",
+      providerName: "DocForge",
+      description: "Generate compressed binary PDF 1.4 reports with vector tables from Markdown (Cloud Run)",
+      tags: ["pdf", "markdown", "report", "generator", "document", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.005,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://docforge.cloud.run/v1/generate/invoice",
+      providerName: "DocForge",
+      description: "Generate exact integer-cent business Invoice PDFs with subtotal, discount, tax & totals (Cloud Run)",
+      tags: ["invoice", "pdf", "billing", "finance", "generator", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.005,
+      network: "eip155:8453",
+      source: "self",
+    },
   ];
 
   try {
