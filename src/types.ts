@@ -15,7 +15,9 @@ export interface Finding {
     | "transport_security"
     | "hidden_html_injection"
     | "handoff_schema"
-    | "handoff_hallucination";
+    | "handoff_hallucination"
+    | "handoff_stale_state"
+    | "cross_agent_injection";
   severity: Severity;
   location: string;
   message: string;
@@ -124,6 +126,10 @@ export interface HandoffValidateInput {
   schema?: Record<string, unknown>;
   rejectPlaceholders?: boolean;
   checkDuplicateItems?: boolean;
+  checkCrossAgentInjection?: boolean;
+  maxAgeSeconds?: number;
+  expectedStateVersion?: string | number;
+  nowIso?: string;
 }
 
 export interface HandoffValidateResult {
@@ -134,7 +140,15 @@ export interface HandoffValidateResult {
     schemaErrors: number;
     placeholderHits: number;
     duplicateHits: number;
+    staleHits: number;
+    injectionHits: number;
   };
+  recommendedActions?: Array<{
+    tool: string;
+    reason: string;
+    priceUsd?: string;
+    url?: string;
+  }>;
   validatedAt: string;
 }
 

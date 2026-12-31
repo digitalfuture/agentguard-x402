@@ -143,13 +143,16 @@ const ROUTE_SPECS: Record<string, X402RouteSpec> = {
     method: "POST",
     priceMicroUsdc: 2000,
     description:
-      "Deterministic QA validator for multi-agent JSON handoffs: JSON Schema check, placeholder detection, and duplicate item detection.",
+      "Multi-agent JSON handoff security & QA validator: JSON Schema check, placeholder/duplicate detection, stale-state timestamp/version checks, and cross-agent prompt injection defense.",
     inputSchema: {
       type: "object",
       required: ["payload"],
       properties: {
         payload: {},
         schema: { type: "object" },
+        maxAgeSeconds: { type: "number" },
+        expectedStateVersion: { type: "string" },
+        checkCrossAgentInjection: { type: "boolean" },
       },
     },
     outputExample: {
@@ -397,7 +400,7 @@ export async function handleRequest(
       openapi: "3.1.0",
       info: {
         title: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.2",
+        version: env.APP_VERSION || "0.7.6",
         description: "Pre-flight MCP security scanner, x402 payment auditor, prompt-injection URL sanitizer, A2A handoff QA & live AgentPulse radar.",
         contact: { name: "DigitalFuture", email: "contact@pulauberapi.workers.dev", url: "https://github.com/digitalfuture" },
       },

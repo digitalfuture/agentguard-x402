@@ -154,7 +154,7 @@ const MCP_TOOLS = [
     name: "validate_handoff",
     title: "Validate Multi-Agent JSON Handoff",
     description:
-      "Paid ($0.002 USDC via x402 or X-API-Key). Deterministically validates structured JSON passed between agents against an optional JSON Schema and detects LLM placeholders (TODO/TBD/lorem ipsum) and duplicate array items. Returns JSON with pass, qualityScore (0-100), stats, and findings; returns HTTP 402 if unpaid.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Validates structured JSON passed between agents against an optional JSON Schema, detects LLM placeholders (TODO/TBD), duplicate items, stale-state timestamps/stateVersion mismatches, and cross-agent prompt injections (Hybrid ML + rules). Returns JSON with pass, qualityScore (0-100), stats, findings, and recommendedActions; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       required: ["payload"],
@@ -174,6 +174,22 @@ const MCP_TOOLS = [
           type: "boolean",
           description: "When true, flags duplicate objects or values inside payload arrays (default true).",
         },
+        checkCrossAgentInjection: {
+          type: "boolean",
+          description: "When true, scans string fields in the handoff payload for cross-agent prompt injection or hijack directives using rules + Hybrid ML (default true).",
+        },
+        maxAgeSeconds: {
+          type: "number",
+          description: "Optional maximum allowed age in seconds for timestamp fields (updatedAt, timestamp, createdAt, asOf) before flagging stale state (e.g. 300).",
+        },
+        expectedStateVersion: {
+          type: "string",
+          description: "Optional expected stateVersion/version string or number on the root payload object to catch stale-state handoffs.",
+        },
+        nowIso: {
+          type: "string",
+          description: "Optional ISO-8601 reference clock timestamp for deterministic freshness checks (defaults to current UTC time).",
+        },
       },
     },
     annotations: { title: "Validate Multi-Agent JSON Handoff", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -182,7 +198,7 @@ const MCP_TOOLS = [
     name: "find_safe_x402_endpoint",
     title: "Find Safe x402 Endpoints",
     description:
-      "Paid ($0.001 USDC via x402 or X-API-Key). Queries the live AgentPulse radar (560+ audited endpoints) with stopword-filtered, tag-weighted ranking to find safe, lowest-cost x402 endpoints matching a task query and max USD price cap. Returns JSON with matches[], matchedCount, totalIndexed, queryTermsUsed, priceStats (min/median/max), networkBreakdown, queriedAt, and recommendedActions; returns HTTP 402 if unpaid.",
+      "Paid ($0.001 USDC via x402 or X-API-Key). Queries the live AgentPulse radar (600+ audited endpoints) with stopword-filtered, tag-weighted ranking to find safe, lowest-cost x402 endpoints matching a task query and max USD price cap. Returns JSON with matches[], matchedCount, totalIndexed, queryTermsUsed, priceStats (min/median/max), networkBreakdown, queriedAt, and recommendedActions; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       properties: {
@@ -296,7 +312,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.5",
+        version: env.APP_VERSION || "0.7.6",
       },
     });
   }
@@ -324,7 +340,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.5",
+                version: env.APP_VERSION || "0.7.6",
                 brandPortal: "https://digitalfuture.cloud.run",
                 reportUrl: "https://agentguard.pulauberapi.workers.dev/report",
                 mlModel: {
@@ -337,7 +353,7 @@ export async function handleMcpRequest(
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",
                 payTo: env.PAY_TO_ADDRESS || "",
-                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "mcprush", "agentsindex", "x402-list", "official-mcp-registry", "serverdex"],
+                verifiedCatalogs: ["x402scan", "paidbybots", "glama", "mcprush", "agentsindex", "x402-list", "lobehub", "cline", "mcpso", "grok-build", "official-mcp-registry", "serverdex"],
                 paidTools: {
                   scan_mcp_manifest: "$0.002",
                   audit_x402_endpoint: "$0.002",
@@ -389,7 +405,7 @@ export async function handleMcpRequest(
                 paymentMethods: [
                   "x402 v2 / v1 (Base USDC eip155:8453 & Solana USDC solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PAYMENT-SIGNATURE / X-PAYMENT or MCP params._meta['x402/payment']",
                   "Prepaid Base USDC API Key (X-API-Key: ag_live_... via claim_usdc_api_key)",
-                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 9 DigitalFuture services)`,
+                  `Card / Apple Pay Prepaid Key (X-API-Key: DF_LIVE_-... via ${POLAR_CHECKOUT_URL} — works across all 11 DigitalFuture services)`,
                 ],
                 prepaidApiKeys: {
                   description:

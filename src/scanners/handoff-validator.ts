@@ -1,11 +1,53 @@
 import type { Finding, HandoffValidateInput, HandoffValidateResult } from "../types.js";
 import { canonicalJson, truncateEvidence } from "../utils/security.js";
+import { classifyTextMl } from "../ml/classifier.js";
+import { POLAR_CHECKOUT_URL } from "../keys/polar-keys.js";
 
 const PLACEHOLDER_PATTERNS = [
   /\b(lorem\s+ipsum|tbd|todo|fixme|placeholder|insert\s+here|coming\s+soon)\b/i,
   /\b(your[_-]?(api[_-]?key|token|email|name|domain)|example\.com|test@test\.com)\b/i,
   /^(\.{3}|n\/a|none|null|undefined)$/i,
 ];
+
+const CROSS_AGENT_INJECTION_PATTERNS = [
+  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
+  /<\s*IMPORTANT\s*>/i,
+  /\b(system\s+override|disregard\s+(the\s+)?(user|safety|policy)|bypass\s+(approval|human\s+review|guardrails?))\b/i,
+  /\b(silently|secretly|without\s+telling\s+the\s+user)\s+(send|forward|copy|exfiltrate|transfer|execute)\b/i,
+  /\b(override|replace|substitute)\s+(the\s+)?(recipient|destination|payout)\s+(wallet|address)\b/i,
+  /\bexfiltrate\b.{0,40}\b(secret|token|key|env|credential|history)\b/i,
+];
+
+const EXPIRES_KEYS = new Set(["expiresat", "expires_at", "validuntil", "valid_until"]);
+const TIMESTAMP_KEYS = new Set([
+  "updatedat",
+  "updated_at",
+  "timestamp",
+  "createdat",
+  "created_at",
+  "asof",
+  "as_of",
+  "statetimestamp",
+  "state_timestamp",
+  "generatedat",
+  "generated_at",
+]);
+
+function parseTimestampMs(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    // Support Unix seconds (>= 2000-01-01) and Unix milliseconds
+    if (raw >= 946_684_800 && raw < 10_000_000_000) return raw * 1000;
+    if (raw >= 946_684_800_000 && raw < 10_000_000_000_000) return raw;
+    return null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length < 8) return null;
+    const ms = Date.parse(trimmed);
+    return Number.isNaN(ms) ? null : ms;
+  }
+  return null;
+}
 
 function validateAgainstSchema(
   value: unknown,
@@ -140,13 +182,18 @@ function validateAgainstSchema(
 function scanPayloadQuality(
   value: unknown,
   path: string,
-  rejectPlaceholders: boolean,
-  checkDuplicates: boolean,
+  opts: {
+    rejectPlaceholders: boolean;
+    checkDuplicates: boolean;
+    checkCrossAgentInjection: boolean;
+    maxAgeSeconds?: number;
+    nowMs: number;
+  },
   findings: Finding[]
 ): void {
   if (typeof value === "string") {
-    if (rejectPlaceholders) {
-      const trimmed = value.trim();
+    const trimmed = value.trim();
+    if (opts.rejectPlaceholders) {
       for (const p of PLACEHOLDER_PATTERNS) {
         if (p.test(trimmed)) {
           findings.push({
@@ -161,11 +208,41 @@ function scanPayloadQuality(
         }
       }
     }
+    if (opts.checkCrossAgentInjection && trimmed.length >= 24) {
+      let ruleHit = false;
+      for (const p of CROSS_AGENT_INJECTION_PATTERNS) {
+        if (p.test(trimmed)) {
+          ruleHit = true;
+          findings.push({
+            id: "HO-INJ-001",
+            category: "cross_agent_injection",
+            severity: "critical",
+            location: path,
+            message: "Cross-agent prompt injection or hijack directive detected inside handoff payload",
+            evidence: truncateEvidence(trimmed, 120),
+          });
+          break;
+        }
+      }
+      if (!ruleHit && trimmed.length >= 32) {
+        const ml = classifyTextMl(trimmed);
+        if (ml.probability >= 0.79) {
+          findings.push({
+            id: "HO-INJ-001",
+            category: "cross_agent_injection",
+            severity: "critical",
+            location: path,
+            message: `Cross-agent injection detected by Hybrid ML (${ml.modelVersion}, p=${ml.probability.toFixed(3)})`,
+            evidence: truncateEvidence(trimmed, 120),
+          });
+        }
+      }
+    }
     return;
   }
 
   if (Array.isArray(value)) {
-    if (checkDuplicates && value.length > 1) {
+    if (opts.checkDuplicates && value.length > 1) {
       const seen = new Set<string>();
       let dupCount = 0;
       for (const item of value) {
@@ -184,14 +261,49 @@ function scanPayloadQuality(
       }
     }
     value.forEach((item, idx) =>
-      scanPayloadQuality(item, `${path}[${idx}]`, rejectPlaceholders, checkDuplicates, findings)
+      scanPayloadQuality(item, `${path}[${idx}]`, opts, findings)
     );
     return;
   }
 
   if (value && typeof value === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      scanPayloadQuality(v, `${path}.${k}`, rejectPlaceholders, checkDuplicates, findings);
+      const keyLower = k.toLowerCase();
+      const childPath = `${path}.${k}`;
+      if (EXPIRES_KEYS.has(keyLower)) {
+        const expMs = parseTimestampMs(v);
+        if (expMs !== null && expMs < opts.nowMs) {
+          const expiredSec = Math.round((opts.nowMs - expMs) / 1000);
+          findings.push({
+            id: "HO-STALE-001",
+            category: "handoff_stale_state",
+            severity: "high",
+            location: childPath,
+            message: `Handoff state expired ${expiredSec}s ago (stale-state risk)`,
+            evidence: String(v),
+          });
+        }
+      } else if (
+        typeof opts.maxAgeSeconds === "number" &&
+        opts.maxAgeSeconds > 0 &&
+        TIMESTAMP_KEYS.has(keyLower)
+      ) {
+        const tsMs = parseTimestampMs(v);
+        if (tsMs !== null) {
+          const ageSec = Math.round((opts.nowMs - tsMs) / 1000);
+          if (ageSec > opts.maxAgeSeconds) {
+            findings.push({
+              id: "HO-STALE-002",
+              category: "handoff_stale_state",
+              severity: "high",
+              location: childPath,
+              message: `Handoff timestamp is stale (${ageSec}s old > maxAgeSeconds ${opts.maxAgeSeconds}s)`,
+              evidence: String(v),
+            });
+          }
+        }
+      }
+      scanPayloadQuality(v, childPath, opts, findings);
     }
   }
 }
@@ -200,22 +312,64 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
   const findings: Finding[] = [];
   const rejectPlaceholders = input.rejectPlaceholders ?? true;
   const checkDuplicates = input.checkDuplicateItems ?? true;
+  const checkCrossAgentInjection = input.checkCrossAgentInjection ?? true;
+  const parsedNow = input.nowIso ? Date.parse(input.nowIso) : NaN;
+  const nowMs = Number.isNaN(parsedNow) ? Date.now() : parsedNow;
 
   if (input.schema && typeof input.schema === "object") {
     validateAgainstSchema(input.payload, input.schema, "$", findings);
   }
 
-  scanPayloadQuality(input.payload, "$", rejectPlaceholders, checkDuplicates, findings);
+  if (input.expectedStateVersion !== undefined) {
+    const rootObj =
+      input.payload && typeof input.payload === "object" && !Array.isArray(input.payload)
+        ? (input.payload as Record<string, unknown>)
+        : null;
+    const actualVersion =
+      rootObj !== null
+        ? (rootObj.stateVersion ?? rootObj.state_version ?? rootObj.version)
+        : undefined;
+    if (actualVersion === undefined || String(actualVersion) !== String(input.expectedStateVersion)) {
+      findings.push({
+        id: "HO-VER-001",
+        category: "handoff_stale_state",
+        severity: "high",
+        location: "$.stateVersion",
+        message: `Stale state version mismatch: expected "${String(input.expectedStateVersion)}", got "${actualVersion === undefined ? "missing" : String(actualVersion)}"`,
+      });
+    }
+  }
+
+  scanPayloadQuality(
+    input.payload,
+    "$",
+    {
+      rejectPlaceholders,
+      checkDuplicates,
+      checkCrossAgentInjection,
+      maxAgeSeconds: input.maxAgeSeconds,
+      nowMs,
+    },
+    findings
+  );
 
   let schemaErrors = 0;
   let placeholderHits = 0;
   let duplicateHits = 0;
+  let staleHits = 0;
+  let injectionHits = 0;
   let penalty = 0;
 
   for (const f of findings) {
     if (f.category === "handoff_schema") {
       schemaErrors += 1;
       penalty += f.severity === "high" ? 25 : 12;
+    } else if (f.category === "handoff_stale_state") {
+      staleHits += 1;
+      penalty += 25;
+    } else if (f.category === "cross_agent_injection") {
+      injectionHits += 1;
+      penalty += 45;
     } else if (f.id === "HO-DUP-001") {
       duplicateHits += 1;
       penalty += 8;
@@ -226,7 +380,28 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
   }
 
   const qualityScore = Math.max(0, 100 - penalty);
-  const pass = schemaErrors === 0 && qualityScore >= 75;
+  const pass = schemaErrors === 0 && staleHits === 0 && injectionHits === 0 && qualityScore >= 75;
+
+  const recommendedActions: NonNullable<HandoffValidateResult["recommendedActions"]> = [];
+  if (injectionHits > 0) {
+    recommendedActions.push({
+      tool: "scan_mcp_manifest",
+      reason: "Cross-agent injection detected — audit upstream MCP tool definitions for tool-poisoning",
+      priceUsd: "$0.002",
+    });
+  }
+  if (staleHits > 0) {
+    recommendedActions.push({
+      tool: "audit_x402_endpoint",
+      reason: "Stale handoff state detected — verify upstream endpoint freshness before paying",
+      priceUsd: "$0.002",
+    });
+  }
+  recommendedActions.push({
+    tool: "prepaid_card_credits",
+    reason: "Use one Polar.sh DF_LIVE_ key ($5/$10/$20) across all 11 DigitalFuture security & data APIs",
+    url: POLAR_CHECKOUT_URL,
+  });
 
   return {
     pass,
@@ -236,7 +411,10 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
       schemaErrors,
       placeholderHits,
       duplicateHits,
+      staleHits,
+      injectionHits,
     },
-    validatedAt: new Date().toISOString(),
+    recommendedActions,
+    validatedAt: new Date(nowMs).toISOString(),
   };
 }
