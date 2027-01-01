@@ -1251,4 +1251,50 @@ test("Handoff validator v0.7.6 catches stale-state handoffs and cross-agent prom
   assert.equal(clean.qualityScore, 100);
   assert.equal(clean.stats.staleHits, 0);
   assert.equal(clean.stats.injectionHits, 0);
+
+  // 4. Opt-in requireVerification: unverified claims (esp. from high-reputation sources) are flagged
+  const claimsPayload = {
+    claims: [
+      { claim: "Warehouse A inventory is 1,200 units.", sourceReputation: "high" },
+      { claim: "Supplier B shipped on time.", verified: true, sourceReputation: 0.9 },
+      { claim: "Carrier C is delayed.", verification: "skipped" },
+    ],
+  };
+  const verOnRes = await handleRequest(
+    new Request("https://guard.example/v1/validate/handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requireVerification: true, payload: claimsPayload }),
+    }),
+    freeEnv,
+    { store }
+  );
+  assert.equal(verOnRes.status, 200);
+  const verOn = (await verOnRes.json()) as {
+    pass: boolean;
+    stats: { unverifiedClaimHits: number };
+    findings: Array<{ id: string; severity: string; location: string }>;
+    recommendedActions: Array<{ tool: string }>;
+  };
+  assert.equal(verOn.pass, false);
+  assert.equal(verOn.stats.unverifiedClaimHits, 2);
+  const ver002 = verOn.findings.filter((f) => f.id === "HO-VER-002");
+  assert.equal(ver002.length, 2);
+  assert.equal(ver002.find((f) => f.location === "$.claims[0]")?.severity, "high");
+  assert.equal(ver002.find((f) => f.location === "$.claims[2]")?.severity, "medium");
+  assert.ok(verOn.recommendedActions.some((a) => a.tool === "independent_verification"));
+
+  // Default (requireVerification off) keeps existing behaviour: same payload passes
+  const verOffRes = await handleRequest(
+    new Request("https://guard.example/v1/validate/handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload: claimsPayload }),
+    }),
+    freeEnv,
+    { store }
+  );
+  const verOff = (await verOffRes.json()) as { pass: boolean; stats: { unverifiedClaimHits: number } };
+  assert.equal(verOff.pass, true);
+  assert.equal(verOff.stats.unverifiedClaimHits, 0);
 });

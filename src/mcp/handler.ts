@@ -154,7 +154,7 @@ const MCP_TOOLS = [
     name: "validate_handoff",
     title: "Validate Multi-Agent JSON Handoff",
     description:
-      "Paid ($0.002 USDC via x402 or X-API-Key). Validates structured JSON passed between agents against an optional JSON Schema, detects LLM placeholders (TODO/TBD), duplicate items, stale-state timestamps/stateVersion mismatches, and cross-agent prompt injections (Hybrid ML + rules). Returns JSON with pass, qualityScore (0-100), stats, findings, and recommendedActions; returns HTTP 402 if unpaid.",
+      "Paid ($0.002 USDC via x402 or X-API-Key). Validates structured JSON passed between agents against an optional JSON Schema, detects LLM placeholders (TODO/TBD), duplicate items, stale-state timestamps/stateVersion mismatches, cross-agent prompt injections (Hybrid ML + rules), and optionally unverified claims (requireVerification). Returns JSON with pass, qualityScore (0-100), stats, findings, and recommendedActions; returns HTTP 402 if unpaid.",
     inputSchema: {
       type: "object",
       required: ["payload"],
@@ -177,6 +177,10 @@ const MCP_TOOLS = [
         checkCrossAgentInjection: {
           type: "boolean",
           description: "When true, scans string fields in the handoff payload for cross-agent prompt injection or hijack directives using rules + Hybrid ML (default true).",
+        },
+        requireVerification: {
+          type: "boolean",
+          description: "When true, flags claim/statement/assertion/fact/finding objects lacking verified=true or a verification result, with higher severity when the source has high sourceReputation (default false).",
         },
         maxAgeSeconds: {
           type: "number",
@@ -312,7 +316,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.6",
+        version: env.APP_VERSION || "0.7.7",
       },
     });
   }
@@ -340,7 +344,7 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.6",
+                version: env.APP_VERSION || "0.7.7",
                 brandPortal: "https://digitalfuture.cloud.run",
                 reportUrl: "https://agentguard.pulauberapi.workers.dev/report",
                 mlModel: {

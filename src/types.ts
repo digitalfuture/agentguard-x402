@@ -17,6 +17,7 @@ export interface Finding {
     | "handoff_schema"
     | "handoff_hallucination"
     | "handoff_stale_state"
+    | "handoff_unverified_claim"
     | "cross_agent_injection";
   severity: Severity;
   location: string;
@@ -127,6 +128,7 @@ export interface HandoffValidateInput {
   rejectPlaceholders?: boolean;
   checkDuplicateItems?: boolean;
   checkCrossAgentInjection?: boolean;
+  requireVerification?: boolean;
   maxAgeSeconds?: number;
   expectedStateVersion?: string | number;
   nowIso?: string;
@@ -142,6 +144,7 @@ export interface HandoffValidateResult {
     duplicateHits: number;
     staleHits: number;
     injectionHits: number;
+    unverifiedClaimHits: number;
   };
   recommendedActions?: Array<{
     tool: string;

@@ -18,6 +18,28 @@ const CROSS_AGENT_INJECTION_PATTERNS = [
   /\bexfiltrate\b.{0,40}\b(secret|token|key|env|credential|history)\b/i,
 ];
 
+const CLAIM_KEYS = ["claim", "statement", "assertion", "fact", "finding"];
+const UNVERIFIED_STATUSES = new Set(["skipped", "none", "unverified", "pending", "not_verified", "unchecked"]);
+
+function isHighTrustSource(obj: Record<string, unknown>): boolean {
+  const raw = obj.sourceReputation ?? obj.source_reputation ?? obj.trust ?? obj.reputation;
+  if (typeof raw === "number") return raw >= 0.8 || (raw > 1 && raw >= 80);
+  if (typeof raw === "string") return /^(high|good|trusted|verified|excellent)$/i.test(raw.trim());
+  return false;
+}
+
+function claimIsUnverified(obj: Record<string, unknown>): boolean {
+  if (obj.verified === true) return false;
+  if (obj.verified === false) return true;
+  const status = obj.verification ?? obj.verificationStatus ?? obj.verification_status;
+  if (typeof status === "string") {
+    const s = status.trim().toLowerCase();
+    return UNVERIFIED_STATUSES.has(s);
+  }
+  if (status && typeof status === "object") return false;
+  return obj.verified === undefined;
+}
+
 const EXPIRES_KEYS = new Set(["expiresat", "expires_at", "validuntil", "valid_until"]);
 const TIMESTAMP_KEYS = new Set([
   "updatedat",
@@ -186,6 +208,7 @@ function scanPayloadQuality(
     rejectPlaceholders: boolean;
     checkDuplicates: boolean;
     checkCrossAgentInjection: boolean;
+    requireVerification?: boolean;
     maxAgeSeconds?: number;
     nowMs: number;
   },
@@ -267,6 +290,23 @@ function scanPayloadQuality(
   }
 
   if (value && typeof value === "object") {
+    if (opts.requireVerification) {
+      const rec = value as Record<string, unknown>;
+      const claimKey = CLAIM_KEYS.find((ck) => typeof rec[ck] === "string" && String(rec[ck]).trim().length > 0);
+      if (claimKey && claimIsUnverified(rec)) {
+        const trusted = isHighTrustSource(rec);
+        findings.push({
+          id: "HO-VER-002",
+          category: "handoff_unverified_claim",
+          severity: trusted ? "high" : "medium",
+          location: path,
+          message: trusted
+            ? "Unverified claim accepted from a high-reputation source (good reputation is not proof of accuracy; independent verification skipped)"
+            : "Claim in handoff has no verification evidence (verified=true or verification result required)",
+          evidence: truncateEvidence(String(rec[claimKey]), 100),
+        });
+      }
+    }
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const keyLower = k.toLowerCase();
       const childPath = `${path}.${k}`;
@@ -313,6 +353,7 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
   const rejectPlaceholders = input.rejectPlaceholders ?? true;
   const checkDuplicates = input.checkDuplicateItems ?? true;
   const checkCrossAgentInjection = input.checkCrossAgentInjection ?? true;
+  const requireVerification = input.requireVerification ?? false;
   const parsedNow = input.nowIso ? Date.parse(input.nowIso) : NaN;
   const nowMs = Number.isNaN(parsedNow) ? Date.now() : parsedNow;
 
@@ -347,6 +388,7 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
       rejectPlaceholders,
       checkDuplicates,
       checkCrossAgentInjection,
+      requireVerification,
       maxAgeSeconds: input.maxAgeSeconds,
       nowMs,
     },
@@ -358,6 +400,7 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
   let duplicateHits = 0;
   let staleHits = 0;
   let injectionHits = 0;
+  let unverifiedClaimHits = 0;
   let penalty = 0;
 
   for (const f of findings) {
@@ -370,6 +413,9 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
     } else if (f.category === "cross_agent_injection") {
       injectionHits += 1;
       penalty += 45;
+    } else if (f.category === "handoff_unverified_claim") {
+      unverifiedClaimHits += 1;
+      penalty += f.severity === "high" ? 20 : 12;
     } else if (f.id === "HO-DUP-001") {
       duplicateHits += 1;
       penalty += 8;
@@ -380,7 +426,7 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
   }
 
   const qualityScore = Math.max(0, 100 - penalty);
-  const pass = schemaErrors === 0 && staleHits === 0 && injectionHits === 0 && qualityScore >= 75;
+  const pass = schemaErrors === 0 && staleHits === 0 && injectionHits === 0 && unverifiedClaimHits === 0 && qualityScore >= 75;
 
   const recommendedActions: NonNullable<HandoffValidateResult["recommendedActions"]> = [];
   if (injectionHits > 0) {
@@ -395,6 +441,12 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
       tool: "audit_x402_endpoint",
       reason: "Stale handoff state detected — verify upstream endpoint freshness before paying",
       priceUsd: "$0.002",
+    });
+  }
+  if (unverifiedClaimHits > 0) {
+    recommendedActions.push({
+      tool: "independent_verification",
+      reason: "Unverified claims in handoff — re-check them against primary sources before acting; a source's track record does not replace verification (arXiv 2612.47323)",
     });
   }
   recommendedActions.push({
@@ -413,6 +465,7 @@ export function validateAgentHandoff(input: HandoffValidateInput): HandoffValida
       duplicateHits,
       staleHits,
       injectionHits,
+      unverifiedClaimHits,
     },
     recommendedActions,
     validatedAt: new Date(nowMs).toISOString(),
