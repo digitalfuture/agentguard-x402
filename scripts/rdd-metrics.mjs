@@ -80,7 +80,7 @@ async function fetchSolanaUsdc() {
 }
 
 async function main() {
-  const [g, p, c, f, s, sf, fm, al, dp, df, sg, bal, solBal, sd, gl] = await Promise.allSettled([
+  const [g, p, c, f, s, sf, fm, al, dp, df, sg, tg, mp, sigf, bal, solBal, sd, gl] = await Promise.allSettled([
     fetch("https://agentguard.pulauberapi.workers.dev/health").then((r) => r.json()),
     fetch("https://agentproof.pulauberapi.workers.dev/health").then((r) => r.json()),
     fetch("https://chaindecode.pulauberapi.workers.dev/health").then((r) => r.json()),
@@ -92,6 +92,9 @@ async function main() {
     fetch("https://docparse.cloud.run/health").then((r) => r.json()),
     fetch("https://docforge.cloud.run/health").then((r) => r.json()),
     fetch("https://sanctionsguard.cloud.run/health").then((r) => r.json()),
+    fetch("https://tokenguard.cloud.run/health").then((r) => r.json()),
+    fetch("https://marketpulse-mcp.cloud.run/health").then((r) => r.json()),
+    fetch("https://signalfeed.cloud.run/health").then((r) => r.json()),
     fetch("https://mainnet.base.org", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -136,6 +139,9 @@ async function main() {
   console.log("DOCPARSE:", JSON.stringify(summarize("DocParse", dp)));
   console.log("DOCFORGE:", JSON.stringify(summarize("DocForge", df)));
   console.log("SANCTIONSGUARD:", JSON.stringify(summarize("SanctionsGuard", sg)));
+  console.log("TOKENGUARD:", JSON.stringify(summarize("TokenGuard", tg)));
+  console.log("MARKETPULSE:", JSON.stringify(summarize("MarketPulse", mp)));
+  console.log("SIGNALFEED:", JSON.stringify(summarize("SignalFeed", sigf)));
   console.log(
     "BASE_USDC:",
     bal.status === "fulfilled" && bal.value.result ? Number(BigInt(bal.value.result)) / 1e6 : "err"
