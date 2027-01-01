@@ -94,7 +94,7 @@ async function main() {
     fetch("https://sanctionsguard.cloud.run/health").then((r) => r.json()),
     fetch("https://tokenguard.cloud.run/health").then((r) => r.json()),
     fetch("https://marketpulse-mcp.cloud.run/health").then((r) => r.json()),
-    fetch("https://signalfeed.cloud.run/health").then((r) => r.json()),
+    fetch("https://signals.digitalfuture.app/health").then((r) => r.json()),
     fetch("https://mainnet.base.org", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
