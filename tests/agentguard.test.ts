@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleRequest } from "../src/index.js";
 import { MemoryGuardStore } from "../src/storage/d1.js";
+import { generateCdpJwt } from "../src/x402/cdp-auth.js";
 import type { Env } from "../src/types.js";
 
 const TEST_ENV: Env = {
@@ -1297,4 +1298,177 @@ test("Handoff validator v0.7.6 catches stale-state handoffs and cross-agent prom
   const verOff = (await verOffRes.json()) as { pass: boolean; stats: { unverifiedClaimHits: number } };
   assert.equal(verOff.pass, true);
   assert.equal(verOff.stats.unverifiedClaimHits, 0);
+});
+
+async function makeThrowawayCdpKey() {
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const b64uToBytes = (s: string) => {
+    const pad = s.length % 4 ? "=".repeat(4 - (s.length % 4)) : "";
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad);
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  };
+  const d = b64uToBytes(jwk.d!);
+  const x = b64uToBytes(jwk.x!);
+  const combined = new Uint8Array(64);
+  combined.set(d, 0);
+  combined.set(x, 32);
+  let bin = "";
+  for (const b of combined) bin += String.fromCharCode(b);
+  return {
+    apiKeyId: "11111111-2222-3333-4444-555555555555",
+    apiKeySecret: btoa(bin),
+    publicKey: pair.publicKey,
+  };
+}
+
+test("CDP Ed25519 JWT generation & WebCrypto signature verification", async () => {
+  const { apiKeyId, apiKeySecret, publicKey } = await makeThrowawayCdpKey();
+  const jwt = await generateCdpJwt({
+    apiKeyId,
+    apiKeySecret,
+    requestMethod: "POST",
+    requestHost: "api.cdp.coinbase.com",
+    requestPath: "/platform/v2/x402/verify",
+  });
+  const parts = jwt.split(".");
+  assert.equal(parts.length, 3);
+
+  const decodePart = (p: string) => {
+    const pad = p.length % 4 ? "=".repeat(4 - (p.length % 4)) : "";
+    return atob(p.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  };
+  const header = JSON.parse(decodePart(parts[0])) as Record<string, string>;
+  const payload = JSON.parse(decodePart(parts[1])) as Record<string, unknown>;
+  assert.equal(header.alg, "EdDSA");
+  assert.equal(header.kid, apiKeyId);
+  assert.equal(header.typ, "JWT");
+  assert.match(header.nonce, /^[0-9a-f]{32}$/);
+  assert.equal(payload.sub, apiKeyId);
+  assert.equal(payload.iss, "cdp");
+  assert.deepEqual(payload.uris, ["POST api.cdp.coinbase.com/platform/v2/x402/verify"]);
+  assert.equal(Number(payload.exp) - Number(payload.nbf), 120);
+
+  const sigBin = decodePart(parts[2]);
+  const sigBytes = Uint8Array.from(sigBin, (c) => c.charCodeAt(0));
+  const verified = await crypto.subtle.verify(
+    { name: "Ed25519" },
+    publicKey,
+    sigBytes,
+    new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+  );
+  assert.equal(verified, true);
+});
+
+test("Dual-facilitator routing (Base -> CDP w/ PayAI fallback, Solana -> PayAI) & /admin/cdp/check auth", async () => {
+  const { apiKeyId, apiKeySecret } = await makeThrowawayCdpKey();
+  const cdpEnv: Env = {
+    ...TEST_ENV,
+    CDP_API_KEY_ID: apiKeyId,
+    CDP_API_KEY_SECRET: apiKeySecret,
+    ADMIN_TOKEN: "test-admin-secret",
+  };
+  const store = new MemoryGuardStore();
+
+  // 1. /admin/cdp/check rejects unauthorized requests
+  const unauthRes = await handleRequest(
+    new Request("https://guard.example/admin/cdp/check", { method: "POST" }),
+    cdpEnv,
+    { store }
+  );
+  assert.equal(unauthRes.status, 401);
+
+  const encodePayment = (obj: unknown) => btoa(JSON.stringify(obj));
+  const baseSig = encodePayment({
+    x402Version: 2,
+    accepted: { scheme: "exact", network: "eip155:8453" },
+    payload: { signature: "0xbase" },
+  });
+  const solSig = encodePayment({
+    x402Version: 2,
+    accepted: { scheme: "exact", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" },
+    payload: { transaction: "soltx" },
+  });
+
+  // 2. Base v2 -> CDP /verify and /settle with Bearer JWTs
+  const calls1: Array<{ url: string; auth: string | null }> = [];
+  const res1 = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": baseSig },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    cdpEnv,
+    {
+      store,
+      fetchFn: async (input, init) => {
+        const u = String(input);
+        const hdrs = new Headers(init?.headers);
+        calls1.push({ url: u, auth: hdrs.get("authorization") });
+        if (u.endsWith("/verify")) return new Response(JSON.stringify({ isValid: true }), { status: 200 });
+        return new Response(JSON.stringify({ success: true, transaction: "0xcdp_tx" }), { status: 200 });
+      },
+    }
+  );
+  assert.equal(res1.status, 200);
+  assert.equal(calls1.length, 2);
+  assert.equal(calls1[0].url, "https://api.cdp.coinbase.com/platform/v2/x402/verify");
+  assert.equal(calls1[1].url, "https://api.cdp.coinbase.com/platform/v2/x402/settle");
+  assert.match(calls1[0].auth || "", /^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  assert.match(calls1[1].auth || "", /^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+
+  // 3. CDP 403 -> seamless fallback to PayAI /verify and /settle
+  const calls2: string[] = [];
+  const res2 = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": baseSig },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    cdpEnv,
+    {
+      store,
+      fetchFn: async (input) => {
+        const u = String(input);
+        calls2.push(u);
+        if (u.includes("api.cdp.coinbase.com")) return new Response("Forbidden", { status: 403 });
+        if (u.endsWith("/verify")) return new Response(JSON.stringify({ isValid: true }), { status: 200 });
+        return new Response(JSON.stringify({ success: true, transaction: "0xpayai_fb" }), { status: 200 });
+      },
+    }
+  );
+  assert.equal(res2.status, 200);
+  assert.deepEqual(calls2, [
+    "https://api.cdp.coinbase.com/platform/v2/x402/verify",
+    "https://facilitator.test/verify",
+    "https://facilitator.test/settle",
+  ]);
+
+  // 4. Solana v2 -> PayAI directly, NEVER calls CDP
+  const calls3: string[] = [];
+  const res3 = await handleRequest(
+    new Request("https://guard.example/v1/scan/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": solSig },
+      body: JSON.stringify({ tools: [{ name: "ping", description: "Health check" }] }),
+    }),
+    cdpEnv,
+    {
+      store,
+      fetchFn: async (input) => {
+        const u = String(input);
+        calls3.push(u);
+        if (u.endsWith("/verify")) return new Response(JSON.stringify({ isValid: true }), { status: 200 });
+        return new Response(JSON.stringify({ success: true, transaction: "sol_tx" }), { status: 200 });
+      },
+    }
+  );
+  assert.equal(res3.status, 200);
+  assert.deepEqual(calls3, [
+    "https://facilitator.test/verify",
+    "https://facilitator.test/settle",
+  ]);
 });

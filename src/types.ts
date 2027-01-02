@@ -182,6 +182,9 @@ export interface Env {
   X402_ASSET?: string;
   X402_FACILITATOR_URL?: string;
   X402_FACILITATOR_AUTH?: string;
+  CDP_API_KEY_ID?: string;
+  CDP_API_KEY_SECRET?: string;
+  ADMIN_TOKEN?: string;
   PAY_TO_ADDRESS?: string;
   SOLANA_PAY_TO_ADDRESS?: string;
   SOLANA_FEE_PAYER?: string;

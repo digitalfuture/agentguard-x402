@@ -22,6 +22,7 @@ import {
   sanitizeVerifyReason,
   type X402RouteSpec,
 } from "./x402/middleware.js";
+import { buildCdpAuthHeaders, CDP_FACILITATOR_URL } from "./x402/cdp-auth.js";
 import { claimUsdcApiKey, extractApiKey, lookupApiKeyBalance } from "./keys/usdc-keys.js";
 import { D1PolarBillingStore, isPolarApiKey, resolvePolarApiKey } from "./keys/polar-keys.js";
 import { handleMcpRequest } from "./mcp/handler.js";
@@ -481,6 +482,85 @@ export async function handleRequest(
       callsCount: rec.callsCount,
       createdAt: rec.createdAt,
       lastUsedAt: rec.lastUsedAt,
+    });
+  }
+
+  // Authenticated CDP x402 Facilitator & Bazaar validator probe
+  if (request.method === "POST" && path === "/admin/cdp/check") {
+    const authHeader = request.headers.get("authorization") || "";
+    if (!env.ADMIN_TOKEN || authHeader !== `Bearer ${env.ADMIN_TOKEN}`) {
+      return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+    }
+    if (!env.CDP_API_KEY_ID || !env.CDP_API_KEY_SECRET) {
+      return jsonResponse({ ok: false, error: "cdp_credentials_not_configured" }, 503);
+    }
+    let body: { resource?: string; method?: "GET" | "POST"; skipValidate?: boolean } = {};
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      body = {};
+    }
+    const targetResource = body.resource || "https://guard.digitalfuture.app/v1/radar/route";
+    const targetMethod = body.method === "GET" ? "GET" : "POST";
+
+    const supportedUrl = `${CDP_FACILITATOR_URL}/supported`;
+    let supportedStatus = 0;
+    let supportedOk = false;
+    let supportedPreview: unknown = null;
+    try {
+      const sHeaders = await buildCdpAuthHeaders({
+        apiKeyId: env.CDP_API_KEY_ID,
+        apiKeySecret: env.CDP_API_KEY_SECRET,
+        url: supportedUrl,
+        method: "GET",
+      });
+      const sRes = await fetchFn(supportedUrl, { method: "GET", headers: sHeaders });
+      supportedStatus = sRes.status;
+      supportedOk = sRes.ok;
+      const text = await sRes.text();
+      try {
+        supportedPreview = JSON.parse(text);
+      } catch {
+        supportedPreview = text.slice(0, 500);
+      }
+    } catch (err) {
+      supportedPreview = err instanceof Error ? err.message : "supported_fetch_failed";
+    }
+
+    let validateStatus: number | null = null;
+    let validateBody: unknown = null;
+    if (!body.skipValidate) {
+      const validateUrl = `${CDP_FACILITATOR_URL}/validate`;
+      try {
+        const vHeaders = await buildCdpAuthHeaders({
+          apiKeyId: env.CDP_API_KEY_ID,
+          apiKeySecret: env.CDP_API_KEY_SECRET,
+          url: validateUrl,
+          method: "POST",
+        });
+        const vRes = await fetchFn(validateUrl, {
+          method: "POST",
+          headers: vHeaders,
+          body: JSON.stringify({ resource: targetResource, method: targetMethod }),
+        });
+        validateStatus = vRes.status;
+        const text = await vRes.text();
+        try {
+          validateBody = JSON.parse(text);
+        } catch {
+          validateBody = text.slice(0, 800);
+        }
+      } catch (err) {
+        validateBody = err instanceof Error ? err.message : "validate_fetch_failed";
+      }
+    }
+
+    return jsonResponse({
+      ok: supportedOk,
+      supportedStatus,
+      supportedPreview,
+      validateStatus,
+      validateBody,
     });
   }
 

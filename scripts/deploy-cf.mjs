@@ -154,6 +154,16 @@ async function uploadWorker(dbId) {
       text: fileEnv.X402_FACILITATOR_AUTH,
     });
   }
+  const cdpKeyId = fileEnv.CDP_API_KEY_ID || fileEnv.COINBASE_API_KEY;
+  const cdpKeySecret = fileEnv.CDP_API_KEY_SECRET || fileEnv.COINBASE_API_SECRET;
+  const adminToken = fileEnv.ADMIN_TOKEN || fileEnv.AGENTSTATS_DASHBOARD_TOKEN;
+  if (cdpKeyId && cdpKeySecret) {
+    bindings.push({ type: "secret_text", name: "CDP_API_KEY_ID", text: cdpKeyId });
+    bindings.push({ type: "secret_text", name: "CDP_API_KEY_SECRET", text: cdpKeySecret });
+  }
+  if (adminToken) {
+    bindings.push({ type: "secret_text", name: "ADMIN_TOKEN", text: adminToken });
+  }
 
   const metadata = {
     main_module: "worker.js",
