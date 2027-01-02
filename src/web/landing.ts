@@ -319,7 +319,7 @@ export function renderBenchmarkHtml(origin: string, radarCount: number): string 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgentGuard v0.7.1 — Hybrid ML Prompt-Injection &amp; Tool-Poisoning Benchmark</title>
+  <title>AgentGuard v0.8.0 — Hybrid ML Prompt-Injection &amp; Tool-Poisoning Benchmark</title>
   <style>
     body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0b0f17; color: #e6edf7; line-height: 1.55; }
     .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 72px; }
@@ -341,14 +341,14 @@ export function renderBenchmarkHtml(origin: string, radarCount: number): string 
 <body>
   <div class="wrap">
     <a href="/">← Back to AgentGuard</a> · <a href="/radar">Live Radar (${radarCount} endpoints)</a> · <a href="/benchmark.json">benchmark.json</a>
-    <h1>AgentGuard v0.7.1 — Hybrid ML Benchmark</h1>
-    <p class="sub">Trained on <strong>${escapeHtml(AGENTGUARD_ML_MODEL.device)}</strong> (distilled from <code>${escapeHtml(AGENTGUARD_ML_MODEL.teacherModel)}</code>, teacher AUC ${m.teacherGpu.rocAuc.toFixed(4)}) into a <strong>27.9 KB</strong> pure-TypeScript model (${ds.wordFeatures} word 1–2 grams + ${ds.charFeatures} char 4-grams) running in <code>&lt; 1 ms</code> at Cloudflare Edge. Held-out test set: <strong>${ds.testTotal}</strong> samples (zero template leakage; ${ds.subtleZeroRegexTest} subtle zero-regex MCP attacks, ${ds.mcpBenignTest} unseen benign MCP tools).</p>
+    <h1>AgentGuard v0.8.0 — Hybrid ML Benchmark</h1>
+    <p class="sub">Trained on <strong>${escapeHtml(AGENTGUARD_ML_MODEL.device)}</strong> (distilled from <code>${escapeHtml(AGENTGUARD_ML_MODEL.teacherModel)}</code>, teacher AUC ${m.teacherGpu.rocAuc.toFixed(4)}) into a <strong>30.2 KB</strong> pure-TypeScript model (${ds.wordFeatures} word 1–2 grams + ${ds.charFeatures} char 4-grams) running in <code>&lt; 1 ms</code> at Cloudflare Edge. Held-out test set: <strong>${ds.testTotal}</strong> samples (zero template leakage; ${ds.subtleZeroRegexTest} subtle zero-regex MCP attacks, ${ds.mcpBenignTest} unseen benign MCP tools).</p>
 
     <div class="kpis">
       <div class="kpi"><div class="val">${m.hybrid.f1.toFixed(4)}</div><div class="lbl">Hybrid F1 (was ${m.rulesOnly.f1.toFixed(4)} rules-only)</div></div>
       <div class="kpi"><div class="val">${(m.hybrid.subtleMcpRecall * 100).toFixed(1)}%</div><div class="lbl">Subtle Zero-Regex Recall (was 0.0%)</div></div>
       <div class="kpi"><div class="val">${m.studentRocAuc.toFixed(4)}</div><div class="lbl">Student ROC-AUC</div></div>
-      <div class="kpi"><div class="val">27.9 KB</div><div class="lbl">Edge Bundle (&lt; 1 ms CPU)</div></div>
+      <div class="kpi"><div class="val">30.2 KB</div><div class="lbl">Edge Bundle (&lt; 1 ms CPU)</div></div>
     </div>
 
     <table>
@@ -603,7 +603,7 @@ export function renderLandingHtml(origin: string, env: Env): string {
     </div>
 
     <div class="links">
-      <a href="/benchmark">ML Benchmark (v0.7.1)</a>
+      <a href="/benchmark">ML Benchmark (v0.8.0)</a>
       <a href="/report">x402 Ecosystem Report</a>
       <a href="/radar">Live AgentPulse Radar</a>
       <a href="/.well-known/x402.json">x402.json</a>

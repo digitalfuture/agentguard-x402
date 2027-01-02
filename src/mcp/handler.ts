@@ -17,6 +17,7 @@ import {
 } from "../x402/middleware.js";
 import { claimUsdcApiKey } from "../keys/usdc-keys.js";
 import { POLAR_CHECKOUT_URL } from "../keys/polar-keys.js";
+import { AGENTGUARD_ML_MODEL } from "../ml/model-weights.js";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -316,7 +317,7 @@ export async function handleMcpRequest(
       capabilities: { tools: {} },
       serverInfo: {
         name: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.7",
+        version: env.APP_VERSION || "0.8.0",
       },
     });
   }
@@ -344,15 +345,15 @@ export async function handleMcpRequest(
             text: JSON.stringify(
               {
                 name: env.APP_NAME || "AgentGuard",
-                version: env.APP_VERSION || "0.7.7",
+                version: env.APP_VERSION || "0.8.0",
                 brandPortal: "https://digitalfuture.cloud.run",
-                reportUrl: "https://agentguard.pulauberapi.workers.dev/report",
+                reportUrl: "https://guard.digitalfuture.app/report",
                 mlModel: {
-                  version: "agentguard-ml-v1.1",
-                  benchmarkUrl: "https://agentguard.pulauberapi.workers.dev/benchmark",
-                  hybridF1: 0.9436,
-                  subtleZeroRegexRecall: 0.6538,
-                  studentRocAuc: 0.9897,
+                  version: AGENTGUARD_ML_MODEL.modelVersion,
+                  benchmarkUrl: "https://guard.digitalfuture.app/benchmark",
+                  hybridF1: AGENTGUARD_ML_MODEL.metrics.hybrid.f1,
+                  subtleZeroRegexRecall: AGENTGUARD_ML_MODEL.metrics.hybrid.subtleMcpRecall,
+                  studentRocAuc: AGENTGUARD_ML_MODEL.metrics.studentRocAuc,
                 },
                 network: env.X402_NETWORK || "eip155:8453",
                 asset: "USDC",

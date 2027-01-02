@@ -402,7 +402,7 @@ export async function handleRequest(
       openapi: "3.1.0",
       info: {
         title: env.APP_NAME || "AgentGuard",
-        version: env.APP_VERSION || "0.7.7",
+        version: env.APP_VERSION || "0.8.0",
         description: "Pre-flight MCP security scanner, x402 payment auditor, prompt-injection URL sanitizer, A2A handoff QA & live AgentPulse radar.",
         contact: { name: "DigitalFuture", email: "contact@pulauberapi.workers.dev", url: "https://github.com/digitalfuture" },
       },
