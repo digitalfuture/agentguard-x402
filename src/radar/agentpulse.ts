@@ -346,6 +346,46 @@ export async function fetchDiscoveryCandidates(
       network: "eip155:8453",
       source: "self",
     },
+    {
+      endpointUrl: "https://webbrief.digitalfuture.app/v1/extract/page",
+      providerName: "WebBrief",
+      description: "Web article fetch and URL clean text extraction for AI crawlers and research agents",
+      tags: ["web", "fetch", "url", "scrape", "article", "crawler", "x402"],
+      method: "GET",
+      declaredPriceUsd: 0.005,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://webbrief.digitalfuture.app/v1/extract/metadata",
+      providerName: "WebBrief",
+      description: "SEO metadata, OpenGraph, Twitter Card, canonical URL, and alternate feed discovery for web pages",
+      tags: ["seo", "web", "metadata", "url", "opengraph", "fetch", "x402"],
+      method: "GET",
+      declaredPriceUsd: 0.002,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://webbrief.digitalfuture.app/v1/extract/feed",
+      providerName: "WebBrief",
+      description: "Live RSS, Atom, and XML sitemap URL crawler returning recent web links and summaries",
+      tags: ["rss", "atom", "sitemap", "web", "crawler", "news", "x402"],
+      method: "GET",
+      declaredPriceUsd: 0.003,
+      network: "eip155:8453",
+      source: "self",
+    },
+    {
+      endpointUrl: "https://webbrief.digitalfuture.app/v1/extract/batch",
+      providerName: "WebBrief",
+      description: "Parallel web fetch and batch URL article scraping for up to 5 public websites",
+      tags: ["batch", "web", "fetch", "scrape", "url", "crawler", "x402"],
+      method: "POST",
+      declaredPriceUsd: 0.01,
+      network: "eip155:8453",
+      source: "self",
+    },
   ];
 
   try {
@@ -417,7 +457,7 @@ export async function runRadarCrawl(
   store: GuardStore,
   selfOrigin: string,
   fetchFn: typeof fetch = fetch,
-  maxAudit = 25
+  maxAudit = 40
 ): Promise<{ audited: number; healthy: number }> {
   const candidates = await fetchDiscoveryCandidates(selfOrigin, fetchFn);
   let audited = 0;

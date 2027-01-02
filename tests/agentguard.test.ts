@@ -523,8 +523,8 @@ test("AgentPulse Radar crawls discovery sources, renders /radar, and routes safe
   );
   assert.equal(refreshRes.status, 200);
   const refresh = (await refreshRes.json()) as { audited: number; healthy: number };
-  assert.equal(refresh.audited, 23);
-  assert.equal(refresh.healthy, 23);
+  assert.equal(refresh.audited, 27);
+  assert.equal(refresh.healthy, 27);
 
   // Check /radar HTML and /v1/radar/summary
   const radarPage = await handleRequest(new Request("https://guard.example/radar"), freeEnv, { store });
@@ -770,7 +770,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   assert.equal(body402.accepts[0].amount, "5000");
   assert.equal("maxAmountRequired" in body402.accepts[0], false);
 
-  // 2. Seed radar via crawl with offline payai mock (22 self-indexed portfolio endpoints across 14/14 services)
+  // 2. Seed radar via crawl with offline payai mock (26 self-indexed portfolio endpoints across 15/15 services)
   const freeEnv: Env = { ...TEST_ENV, X402_ENABLED: "false" };
   const mockOffline: typeof fetch = async () => new Response("{}", { status: 200 });
   const refreshRes = await handleRequest(
@@ -800,7 +800,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
     priceStats: { minUsd: number | null; medianUsd: number | null; maxUsd: number | null };
     providers: Array<{ providerName: string; valueScore: number; reputation: { totalChecks: number } }>;
   };
-  assert.equal(cmp.totalIndexed, 22);
+  assert.equal(cmp.totalIndexed, 26);
   assert.ok(cmp.matchedCount >= 4);
   assert.ok(cmp.bestOverall && cmp.bestOverall.valueScore >= 70);
   assert.ok(cmp.cheapestSafe && cmp.cheapestSafe.priceUsd === 0.002);
@@ -911,7 +911,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   assert.equal(pdfData.matches[0]?.endpointUrl, "https://docparse.cloud.run/v1/extract/tables");
   assert.ok(pdfData.matchedCount >= 2);
   assert.deepEqual(pdfData.queryTermsUsed, ["extract", "tables", "pdf"]);
-  assert.equal(pdfData.priceStats.minUsd, 0.003);
+  assert.equal(pdfData.priceStats.minUsd, 0.002); // WebBrief /v1/extract/metadata ($0.002) also matches "extract"
   assert.ok((pdfData.networkBreakdown["eip155:8453"] ?? 0) >= 2);
 });
 

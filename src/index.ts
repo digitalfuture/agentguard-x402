@@ -573,7 +573,7 @@ export async function handleRequest(
     if (!authorized) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
-    const summary = await runRadarCrawl(store, url.origin, fetchFn, 25);
+    const summary = await runRadarCrawl(store, url.origin, fetchFn, 40);
     return jsonResponse({ status: "ok", ...summary });
   }
 
@@ -689,6 +689,6 @@ export default {
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const store = getStore(env.DB);
-    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 25);
+    await runRadarCrawl(store, "https://agentguard.pulauberapi.workers.dev", fetch, 40);
   },
 };
