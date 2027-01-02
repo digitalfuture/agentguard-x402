@@ -431,7 +431,7 @@ test("Remote MCP JSON-RPC 2.0 server lists tools, runs free info, and gates paid
   assert.equal(freeToolRes.status, 200);
   const freeInfoJson = (await freeToolRes.json()) as { result: { content: Array<{ text: string }> } };
   const freeInfoPayload = JSON.parse(freeInfoJson.result.content[0].text) as { brandPortal: string };
-  assert.equal(freeInfoPayload.brandPortal, "https://digitalfuture.cloud.run");
+  assert.equal(freeInfoPayload.brandPortal, "https://digitalfuture.app");
 
   // Silent backwards-compatibility alias for legacy callers of agentguard_info
   const aliasToolRes = await handleRequest(
@@ -840,7 +840,7 @@ test("AgentPulse v0.5.0 /v1/radar/compare and MCP compare_x402_providers (pure v
   assert.equal(parsed.providers[0].providerName, "FilingFeed");
   assert.equal(parsed.recommendedActions.preflightAudit.tool, "audit_x402_endpoint");
   assert.equal(parsed.recommendedActions.mcpSecurityScan.tool, "scan_mcp_manifest");
-  assert.equal(parsed.recommendedActions.cardCredits.brandPortal, "https://digitalfuture.cloud.run");
+  assert.equal(parsed.recommendedActions.cardCredits.brandPortal, "https://digitalfuture.app");
 
   // 5. Verify ScrubFix & FinMath are routed via AgentPulse v0.6.0 (7/7 portfolio coverage)
   const piiRes = await handleRequest(

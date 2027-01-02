@@ -346,7 +346,7 @@ export async function handleMcpRequest(
               {
                 name: env.APP_NAME || "AgentGuard",
                 version: env.APP_VERSION || "0.8.0",
-                brandPortal: "https://digitalfuture.cloud.run",
+                brandPortal: "https://digitalfuture.app",
                 reportUrl: "https://guard.digitalfuture.app/report",
                 mlModel: {
                   version: AGENTGUARD_ML_MODEL.modelVersion,

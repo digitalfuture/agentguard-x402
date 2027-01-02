@@ -739,7 +739,7 @@ export async function compareX402Providers(
       },
       cardCredits: {
         checkoutUrl: POLAR_CHECKOUT_URL,
-        brandPortal: "https://digitalfuture.cloud.run",
+        brandPortal: "https://digitalfuture.app",
         packsUsd: [5, 10, 20],
         hint: "Buy one prepaid DF_LIVE_ API key by card/Apple Pay valid across all 9 DigitalFuture REST & Remote MCP services.",
       },
